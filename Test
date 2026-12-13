@@ -1,5 +1,5 @@
 --[[
-    ⚽ Blue Lock Rivals – Airflow UI (V7 – FIXA Button + Branding fix)
+    ⚽ Blue Lock Rivals – Airflow UI (V7 – FIXA Button + Branding fix + Força Bola Botão/Tecla)
 ]]
 
 local Players = game:GetService("Players")
@@ -83,7 +83,7 @@ if type(Config.buttonPositions) ~= "table" then Config.buttonPositions = {} end
 local function SaveConfig() SaveConfigToFile(Config) end
 task.spawn(function() while true do task.wait(5) SaveConfig() end end)
 
--- ⭐ NOVO: aplica estado de FIXA em todos os botões registrados
+-- ⭐ Aplica estado de FIXA em todos os botões registrados
 local botoesRegistrados = {}
 local function aplicarFixaButton()
     for _, info in ipairs(botoesRegistrados) do
@@ -104,7 +104,6 @@ local function registrarBotao(btn, nome)
         local p = Config.buttonPositions[nome]
         pcall(function() btn.Position = UDim2.new(p.x, p.xo, p.y, p.yo) end)
     end
-    -- ⭐ Aplica estado de FIXA ao registrar
     pcall(function()
         if btn:IsA("GuiObject") then
             btn.Draggable = not Config.fixaButton
@@ -112,13 +111,13 @@ local function registrarBotao(btn, nome)
     end)
     local arrastando = false
     btn.InputBegan:Connect(function(input)
-        if Config.fixaButton then return end -- ⭐ ignora se fixado
+        if Config.fixaButton then return end
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             arrastando = true
         end
     end)
     btn.InputEnded:Connect(function(input)
-        if Config.fixaButton then return end -- ⭐ ignora se fixado
+        if Config.fixaButton then return end
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             if arrastando then
                 arrastando = false
@@ -1616,7 +1615,7 @@ player.CharacterAdded:Connect(function(char)
         end
         if Config.trazerBolaMostrar and not trazerBolaGUI then criarBotaoTrazerBola() end
         if Config.stopBallMostrar and not stopBallGUI then criarBotaoStopBall() end
-if Config.forcaBolaMostrar and not forcaBolaGUI then criarBotaoForcaBola() end
+        if Config.forcaBolaMostrar and not forcaBolaGUI then criarBotaoForcaBola() end
         if Config.botaoCamera and not cameraScreenGui then criarBotaoCameraFlutuante() end
         if Config.curvasAtivo and not curvasBotaoGUI then criarBotaoCurvas() end
         if Config.botaoTeamMostrar and not autoGolTeamGUI then criarBotaoTeam() end
@@ -1704,7 +1703,6 @@ local function teclaStopBallCallback() toggleStopBallBtn() end
 local function teclaForcaBolaCallback()
     toggleForcaBolaBtn()
 end
-
 local function teclaCurvaCallback()
     curvasEnabled = not curvasEnabled
     Config.curvasAtivo = curvasEnabled
@@ -2039,7 +2037,6 @@ PlayerTab:CreateToggle({
     CurrentValue = Config.walkSpeedAtivo,
     Callback = function(v) ativarWalkSpeed(v) end,
 })
--- ⭐ FIXA BUTTON FUNCIONAL AGORA
 PlayerTab:CreateToggle({
     Name = "Fixa Button", Desc = "Trava botões (não arrasta)",
     Flag = "fixaButton",
@@ -2089,7 +2086,7 @@ PlayerTab:CreateInput({
     end,
 })
 PlayerTab:CreateInput({
-    Name = "Tecla Força Bola", Desc = "Ex: F",
+    Name = "Tecla Força Bola", Desc = "Ex: F (padrão)",
     PlaceholderText = "Ex: F", CurrentValue = Config.teclaForcaBola,
     Callback = function(txt)
         Config.teclaForcaBola = txt:upper(); SaveConfig()
@@ -2178,7 +2175,6 @@ RunService.Heartbeat:Connect(function()
     atualizarVisuaisAutoGk()
 end)
 
--- RenderStepped: Auto GK (antes da física) + Anti-Cantisine + WalkSpeed
 RunService.RenderStepped:Connect(function()
     processarAutoGk()
     antiCantisine()
