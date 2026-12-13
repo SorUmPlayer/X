@@ -1,5 +1,5 @@
 --[[
-    ⚽ Blue Lock Rivals – Airflow UI (v14 – FIXA Button + Branding fix + Força Bola Button/Tecla)
+    ⚽ Blue Lock Rivals – Airflow UI (v8 – FIXA Button + Branding fix)
 ]]
 
 local Players = game:GetService("Players")
@@ -22,10 +22,10 @@ local function loadAirflowUI()
     if ok and source then
         local patched = source
         pcall(function()
-            patched = patched:gsub("Bem%-Vindo SorHub Universal EsportV7", "Blue Lock Rivals v14")
-            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v14")
+            patched = patched:gsub("Bem%-Vindo SorHub Universal EsportV7", "Blue Lock Rivals v8")
+            patched = patched:gsub("SorHub Universal EsportV8", "Blue Lock Rivals v8")
             patched = patched:gsub("SorHub Universal Esport", "Blue Lock Rivals")
-            patched = patched:gsub("EsportV7", "v14")
+            patched = patched:gsub("EsportV7", "v8")
         end)
         if patched ~= source then
             local fn = loadstring(patched)
@@ -70,13 +70,13 @@ local Config = {
     pingMenos = false, walkSpeedAtivo = false, walkSpeedValue = 70,
     noCooldown = false, controleBolaVelocidade = 65, autoGolTeam = "Home",
     stopBallMostrar = false, trazerBolaMostrar = false,
-    forcaBolaMostrar = false,   -- ⭐ NOVO
+    forcaBolaMostrar = false,   -- ⭐ NOVO — botão flutuante Força Bola
     autoGolToggle = false,
     antiCantisine = false, cameraLock = false,
     autoGkAtivo = false, gkLargura = 20, gkTamanho = 20, gkPrevisao = 0,
     buttonPositions = {},
     teclaAimbot = "", teclaTrazerBola = "", teclaControleBola = "",
-    teclaStopBall = "", teclaForcaBola = "F", teclaCurva = "",
+    teclaStopBall = "", teclaForcaBola = "F", teclaCurva = "",   -- ⭐ Força Bola default = F
     mostrarHUDTeclas = false, botaoTeamMostrar = false, fixaButton = false,
 }
 local savedConfig = LoadConfig()
@@ -85,7 +85,7 @@ if type(Config.buttonPositions) ~= "table" then Config.buttonPositions = {} end
 local function SaveConfig() SaveConfigToFile(Config) end
 task.spawn(function() while true do task.wait(5) SaveConfig() end end)
 
--- ⭐ aplica estado de FIXA em todos os botões registrados
+-- ⭐ NOVO: aplica estado de FIXA em todos os botões registrados
 local botoesRegistrados = {}
 local function aplicarFixaButton()
     for _, info in ipairs(botoesRegistrados) do
@@ -106,6 +106,7 @@ local function registrarBotao(btn, nome)
         local p = Config.buttonPositions[nome]
         pcall(function() btn.Position = UDim2.new(p.x, p.xo, p.y, p.yo) end)
     end
+    -- ⭐ Aplica estado de FIXA ao registrar
     pcall(function()
         if btn:IsA("GuiObject") then
             btn.Draggable = not Config.fixaButton
@@ -113,13 +114,13 @@ local function registrarBotao(btn, nome)
     end)
     local arrastando = false
     btn.InputBegan:Connect(function(input)
-        if Config.fixaButton then return end
+        if Config.fixaButton then return end -- ⭐ ignora se fixado
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             arrastando = true
         end
     end)
     btn.InputEnded:Connect(function(input)
-        if Config.fixaButton then return end
+        if Config.fixaButton then return end -- ⭐ ignora se fixado
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             if arrastando then
                 arrastando = false
@@ -256,7 +257,7 @@ local noCooldownAtivo = Config.noCooldown
 local noCooldownHooks, noCooldownLoopActive, abilityEventConn = {}, false, nil
 local stopBallAtivo = false
 local stopBallGUI, stopBallBtn = nil, nil
-local forcaBolaGUI, forcaBolaBtn = nil, nil   -- ⭐ NOVO
+local forcaBolaGUI, forcaBolaBtn = nil, nil
 local trazerBolaAtivo = false
 local trazerBolaGUI, trazerBolaBtn = nil, nil
 local autoGolTeam = Config.autoGolTeam or "Home"
@@ -1617,7 +1618,7 @@ player.CharacterAdded:Connect(function(char)
         end
         if Config.trazerBolaMostrar and not trazerBolaGUI then criarBotaoTrazerBola() end
         if Config.stopBallMostrar and not stopBallGUI then criarBotaoStopBall() end
-        if Config.forcaBolaMostrar and not forcaBolaGUI then criarBotaoForcaBola() end   -- ⭐ NOVO
+if Config.forcaBolaMostrar and not forcaBolaGUI then criarBotaoForcaBola() end
         if Config.botaoCamera and not cameraScreenGui then criarBotaoCameraFlutuante() end
         if Config.curvasAtivo and not curvasBotaoGUI then criarBotaoCurvas() end
         if Config.botaoTeamMostrar and not autoGolTeamGUI then criarBotaoTeam() end
@@ -1702,7 +1703,9 @@ local function teclaControleBolaCallback()
     end
 end
 local function teclaStopBallCallback() toggleStopBallBtn() end
-local function teclaForcaBolaCallback() toggleForcaBolaBtn() end
+local function teclaForcaBolaCallback()
+    toggleForcaBolaBtn()
+end
 local function teclaCurvaCallback()
     curvasEnabled = not curvasEnabled
     Config.curvasAtivo = curvasEnabled
@@ -1741,7 +1744,7 @@ end
 -- ========== UI – AIRFLOW ==========
 local Window = Airflow:CreateWindow({
     Name = "Blue Lock Rivals",
-    LoadingSubtitle = "v14",
+    LoadingSubtitle = "v8",
     Icon = "wind",
     Theme = "Midnight",
     ToggleUIKeybind = "RightShift",
@@ -1890,22 +1893,22 @@ MainTab:CreateToggle({
     Desc = "Chute potente sempre",
     Flag = "forcaBola",
     CurrentValue = Config.forcaBola,
-    Callback = function(v)
-        forcaBolaEnabled = v; Config.forcaBola = v; SaveConfig()
-        if forcaBolaBtn then
-            forcaBolaBtn.BackgroundColor3 = v and Color3.fromRGB(40,167,69) or Color3.fromRGB(220,53,69)
-            forcaBolaBtn.Text = v and "Força Bola [ON]" or "Força Bola [OFF]"
-        end
-    end,
+    Callback = function(v) forcaBolaEnabled = v; Config.forcaBola = v; SaveConfig() end,
 })
 MainTab:CreateToggle({
-    Name = "Botão (Força Bola)",
-    Desc = "Botão flutuante + tecla pra ligar rápido",
-    Flag = "forcaBolaBtnMostrar",
-    CurrentValue = Config.forcaBolaMostrar,
+    Name = "Força da Bola",
+    Desc = "Chute potente sempre",
+    Flag = "forcaBola",
+    CurrentValue = Config.forcaBola,
     Callback = function(v)
-        Config.forcaBolaMostrar = v; SaveConfig()
-        if v then criarBotaoForcaBola() else removerBotaoForcaBola() end
+        forcaBolaEnabled = v
+        Config.forcaBola = v
+        SaveConfig()
+        -- ⭐ Atualiza o botão flutuante se ele existir
+        if forcaBolaBtn then
+            forcaBolaBtn.BackgroundColor3 = v and Color3.fromRGB(40, 167, 69) or Color3.fromRGB(220, 53, 69)
+            forcaBolaBtn.Text = v and "Força Bola [ON]" or "Força Bola [OFF]"
+        end
     end,
 })
 MainTab:CreateSlider({
@@ -2040,6 +2043,7 @@ PlayerTab:CreateToggle({
     CurrentValue = Config.walkSpeedAtivo,
     Callback = function(v) ativarWalkSpeed(v) end,
 })
+-- ⭐ FIXA BUTTON FUNCIONAL AGORA
 PlayerTab:CreateToggle({
     Name = "Fixa Button", Desc = "Trava botões (não arrasta)",
     Flag = "fixaButton",
@@ -2089,7 +2093,7 @@ PlayerTab:CreateInput({
     end,
 })
 PlayerTab:CreateInput({
-    Name = "Tecla Força Bola", Desc = "Padrão: F",
+    Name = "Tecla Força Bola", Desc = "Ex: F",
     PlaceholderText = "Ex: F", CurrentValue = Config.teclaForcaBola,
     Callback = function(txt)
         Config.teclaForcaBola = txt:upper(); SaveConfig()
@@ -2207,7 +2211,7 @@ end)
 if Config.botaoFlutuante then task.wait(0.5); criarBotaoFlutuante(); criarSlideFlutuante() end
 if Config.trazerBolaMostrar then task.wait(0.5); criarBotaoTrazerBola() end
 if Config.stopBallMostrar then task.wait(0.5); criarBotaoStopBall() end
-if Config.forcaBolaMostrar then task.wait(0.5); criarBotaoForcaBola() end   -- ⭐ NOVO
+if Config.forcaBolaMostrar then task.wait(0.5); criarBotaoForcaBola() end
 if Config.botaoCamera then task.wait(0.5); criarBotaoCameraFlutuante() end
 if Config.curvasAtivo then task.wait(0.5); criarBotaoCurvas() end
 if Config.botaoTeamMostrar then task.wait(0.5); criarBotaoTeam() end
@@ -2228,8 +2232,8 @@ atualizarHUDTeclas()
 
 pcall(function()
     game:GetService("StarterGui"):SetCore("SendNotification",{
-        Title = "Blue Lock Rivals v14",
-        Text = "Botão + Tecla Força da Bola adicionados! Padrão: F",
+        Title = "Blue Lock Rivals v",
+        Text = "FIXA Button corrigido + branding SorHubV7 removido",
         Duration = 3
     })
 end)
