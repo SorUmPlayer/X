@@ -1,5 +1,5 @@
 --[[
-    ⚽ Blue Lock Rivals – Airflow UI (V8 – FIXA Button + Branding fix)
+    ⚽ Blue Lock Rivals – Airflow UI (V7 – FIXA Button + Branding fix)
 ]]
 
 local Players = game:GetService("Players")
@@ -15,7 +15,7 @@ local Stats = game:GetService("Stats")
 local player = Players.LocalPlayer
 local camera = Workspace.CurrentCamera
 
--- ⭐ Carrega Airflow com patch de branding (remove "SorHub Universal EsportV8")
+-- ⭐ Carrega Airflow com patch de branding (remove "SorHub Universal EsportV7")
 local function loadAirflowUI()
     local url = "https://raw.githubusercontent.com/snowdevlol/Airflow-UI/main/Source.luau"
     local ok, source = pcall(function() return game:HttpGet(url) end)
@@ -23,9 +23,9 @@ local function loadAirflowUI()
         local patched = source
         pcall(function()
             patched = patched:gsub("Bem%-Vindo SorHub Universal EsportV7", "Blue Lock Rivals")
-            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v8")
+            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v7")
             patched = patched:gsub("SorHub Universal Esport", "Blue Lock Rivals")
-            patched = patched:gsub("EsportV8", "v8")
+            patched = patched:gsub("EsportV7", "v7")
         end)
         if patched ~= source then
             local fn = loadstring(patched)
@@ -64,19 +64,17 @@ local Config = {
     botaoFlutuante = false, aimbotPersonagem = false, aimbotCamera = false,
     botaoCamera = false, visaoBola = false, advinhaChute = false,
     reachBola = false, mostrarESP = false,
-    forcaBola = false, curvasAtivo = false, dribleAtivo = false,
+    forcaBola = false, forcaBolaMostrar = false, curvasAtivo = false, dribleAtivo = false,
     dribleTolerancia = 0,
     statsToggle = false, fpsModeAtivo = false, fpsModeLevel = 0,
     pingMenos = false, walkSpeedAtivo = false, walkSpeedValue = 70,
     noCooldown = false, controleBolaVelocidade = 65, autoGolTeam = "Home",
-    stopBallMostrar = false, trazerBolaMostrar = false,
-    forcaBolaMostrar = false,   -- ⭐ NOVO — botão flutuante Força Bola
-    autoGolToggle = false,
+    stopBallMostrar = false, trazerBolaMostrar = false, autoGolToggle = false,
     antiCantisine = false, cameraLock = false,
     autoGkAtivo = false, gkLargura = 20, gkTamanho = 20, gkPrevisao = 0,
     buttonPositions = {},
     teclaAimbot = "", teclaTrazerBola = "", teclaControleBola = "",
-    teclaStopBall = "", teclaForcaBola = "F", teclaCurva = "",   -- ⭐ Força Bola default = F
+    teclaStopBall = "", teclaForcaBola = "F", teclaCurva = "",
     mostrarHUDTeclas = false, botaoTeamMostrar = false, fixaButton = false,
 }
 local savedConfig = LoadConfig()
@@ -257,7 +255,6 @@ local noCooldownAtivo = Config.noCooldown
 local noCooldownHooks, noCooldownLoopActive, abilityEventConn = {}, false, nil
 local stopBallAtivo = false
 local stopBallGUI, stopBallBtn = nil, nil
-local forcaBolaGUI, forcaBolaBtn = nil, nil
 local trazerBolaAtivo = false
 local trazerBolaGUI, trazerBolaBtn = nil, nil
 local autoGolTeam = Config.autoGolTeam or "Home"
@@ -895,54 +892,6 @@ local function removerBotaoStopBall()
     if stopBallGUI then stopBallGUI:Destroy(); stopBallGUI = nil; stopBallBtn = nil end
 end
 
--- ⭐ NOVO: Botão Força da Bola
-local function toggleForcaBolaBtn()
-    forcaBolaEnabled = not forcaBolaEnabled
-    Config.forcaBola = forcaBolaEnabled
-    SaveConfig()
-    if forcaBolaBtn then
-        if forcaBolaEnabled then
-            forcaBolaBtn.BackgroundColor3 = Color3.fromRGB(40, 167, 69)
-            forcaBolaBtn.Text = "Força Bola [ON]"
-        else
-            forcaBolaBtn.BackgroundColor3 = Color3.fromRGB(220, 53, 69)
-            forcaBolaBtn.Text = "Força Bola [OFF]"
-        end
-    end
-end
-
-local function criarBotaoForcaBola()
-    if forcaBolaGUI then return end
-    forcaBolaGUI = Instance.new("ScreenGui")
-    forcaBolaGUI.Name = "ForcaBolaGui"
-    forcaBolaGUI.ResetOnSpawn = false
-    forcaBolaGUI.Parent = CoreGui
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 160, 0, 45)
-    btn.Position = UDim2.new(0.5, -80, 0.40, 0)
-    if forcaBolaEnabled then
-        btn.BackgroundColor3 = Color3.fromRGB(40, 167, 69)
-        btn.Text = "Força Bola [ON]"
-    else
-        btn.BackgroundColor3 = Color3.fromRGB(220, 53, 69)
-        btn.Text = "Força Bola [OFF]"
-    end
-    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 16
-    btn.Active = true
-    btn.Draggable = true
-    btn.Parent = forcaBolaGUI
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = btn
-    btn.MouseButton1Click:Connect(toggleForcaBolaBtn)
-    forcaBolaBtn = btn
-    registrarBotao(btn, "ForcaBola")
-end
-
-local function removerBotaoForcaBola()
-    if forcaBolaGUI then forcaBolaGUI:Destroy(); forcaBolaGUI = nil; forcaBolaBtn = nil end
-end
-
 local function toggleTrazerBolaBtn()
     trazerBolaAtivo = not trazerBolaAtivo
     if trazerBolaBtn then
@@ -1074,6 +1023,55 @@ end
 
 local function removerBotaoCurvas()
     if curvasBotaoGUI then curvasBotaoGUI:Destroy(); curvasBotaoGUI = nil; curvasBotao = nil end
+end
+
+-- ⚡ BOTÃO FLUTUANTE - FORÇA DA BOLA
+local forcaBolaGUI, forcaBolaBtn = nil, nil
+
+local function atualizarVisualForcaBola()
+    if not forcaBolaBtn then return end
+    if forcaBolaEnabled then
+        forcaBolaBtn.BackgroundColor3 = Color3.fromRGB(40, 167, 69)
+        forcaBolaBtn.Text = "⚡ Força Bola [ON]"
+    else
+        forcaBolaBtn.BackgroundColor3 = Color3.fromRGB(220, 53, 69)
+        forcaBolaBtn.Text = "⚡ Força Bola [OFF]"
+    end
+end
+
+local function toggleForcaBolaBtn()
+    forcaBolaEnabled = not forcaBolaEnabled
+    Config.forcaBola = forcaBolaEnabled
+    SaveConfig()
+    atualizarVisualForcaBola()
+end
+
+local function criarBotaoForcaBola()
+    if forcaBolaGUI then return end
+    forcaBolaGUI = Instance.new("ScreenGui")
+    forcaBolaGUI.Name = "ForcaBolaGui"
+    forcaBolaGUI.ResetOnSpawn = false
+    forcaBolaGUI.Parent = CoreGui
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 160, 0, 45)
+    btn.Position = UDim2.new(0.5, -80, 0.40, 0)
+    btn.BackgroundColor3 = Color3.fromRGB(220, 53, 69)
+    btn.Text = "⚡ Força Bola [OFF]"
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 16
+    btn.Active = true
+    btn.Draggable = true
+    btn.Parent = forcaBolaGUI
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = btn
+    btn.MouseButton1Click:Connect(toggleForcaBolaBtn)
+    forcaBolaBtn = btn
+    atualizarVisualForcaBola()
+    registrarBotao(btn, "ForcaBola")
+end
+
+local function removerBotaoForcaBola()
+    if forcaBolaGUI then forcaBolaGUI:Destroy(); forcaBolaGUI = nil; forcaBolaBtn = nil end
 end
 
 local function getInimigoComBola()
@@ -1706,6 +1704,7 @@ local function teclaStopBallCallback() toggleStopBallBtn() end
 local function teclaForcaBolaCallback()
     toggleForcaBolaBtn()
 end
+
 local function teclaCurvaCallback()
     curvasEnabled = not curvasEnabled
     Config.curvasAtivo = curvasEnabled
@@ -1893,22 +1892,19 @@ MainTab:CreateToggle({
     Desc = "Chute potente sempre",
     Flag = "forcaBola",
     CurrentValue = Config.forcaBola,
-    Callback = function(v) forcaBolaEnabled = v; Config.forcaBola = v; SaveConfig() end,
+    Callback = function(v)
+        forcaBolaEnabled = v; Config.forcaBola = v; SaveConfig()
+        atualizarVisualForcaBola()
+    end,
 })
 MainTab:CreateToggle({
-    Name = "Força da Bola",
-    Desc = "Chute potente sempre",
-    Flag = "forcaBola",
-    CurrentValue = Config.forcaBola,
+    Name = "Botão (Força Bola)",
+    Desc = "Botão flutuante da força ⚡",
+    Flag = "forcaBolaBotao",
+    CurrentValue = Config.forcaBolaMostrar,
     Callback = function(v)
-        forcaBolaEnabled = v
-        Config.forcaBola = v
-        SaveConfig()
-        -- ⭐ Atualiza o botão flutuante se ele existir
-        if forcaBolaBtn then
-            forcaBolaBtn.BackgroundColor3 = v and Color3.fromRGB(40, 167, 69) or Color3.fromRGB(220, 53, 69)
-            forcaBolaBtn.Text = v and "Força Bola [ON]" or "Força Bola [OFF]"
-        end
+        Config.forcaBolaMostrar = v; SaveConfig()
+        if v then criarBotaoForcaBola() else removerBotaoForcaBola() end
     end,
 })
 MainTab:CreateSlider({
