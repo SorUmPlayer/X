@@ -1,5 +1,5 @@
 --[[
-    ⚽ Blue Lock Rivals – Airflow UI (V7 – FIXA Button + Branding fix)
+    ⚽ Blue Lock Rivals – Airflow UI (V8 – FIXA Button + Branding fix)
 ]]
 
 local Players = game:GetService("Players")
@@ -15,7 +15,7 @@ local Stats = game:GetService("Stats")
 local player = Players.LocalPlayer
 local camera = Workspace.CurrentCamera
 
--- ⭐ Carrega Airflow com patch de branding (remove "SorHub Universal EsportV7")
+-- ⭐ Carrega Airflow com patch de branding (remove "SorHub Universal EsportV8")
 local function loadAirflowUI()
     local url = "https://raw.githubusercontent.com/snowdevlol/Airflow-UI/main/Source.luau"
     local ok, source = pcall(function() return game:HttpGet(url) end)
@@ -23,9 +23,9 @@ local function loadAirflowUI()
         local patched = source
         pcall(function()
             patched = patched:gsub("Bem%-Vindo SorHub Universal EsportV7", "Blue Lock Rivals")
-            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v7")
+            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v8")
             patched = patched:gsub("SorHub Universal Esport", "Blue Lock Rivals")
-            patched = patched:gsub("EsportV7", "v7")
+            patched = patched:gsub("EsportV8", "v8")
         end)
         if patched ~= source then
             local fn = loadstring(patched)
@@ -69,12 +69,14 @@ local Config = {
     statsToggle = false, fpsModeAtivo = false, fpsModeLevel = 0,
     pingMenos = false, walkSpeedAtivo = false, walkSpeedValue = 70,
     noCooldown = false, controleBolaVelocidade = 65, autoGolTeam = "Home",
-    stopBallMostrar = false, trazerBolaMostrar = false, autoGolToggle = false,
+    stopBallMostrar = false, trazerBolaMostrar = false,
+    forcaBolaMostrar = false,   -- ⭐ NOVO — botão flutuante Força Bola
+    autoGolToggle = false,
     antiCantisine = false, cameraLock = false,
     autoGkAtivo = false, gkLargura = 20, gkTamanho = 20, gkPrevisao = 0,
     buttonPositions = {},
     teclaAimbot = "", teclaTrazerBola = "", teclaControleBola = "",
-    teclaStopBall = "", teclaForcaBola = "", teclaCurva = "",
+    teclaStopBall = "", teclaForcaBola = "F", teclaCurva = "",   -- ⭐ Força Bola default = F
     mostrarHUDTeclas = false, botaoTeamMostrar = false, fixaButton = false,
 }
 local savedConfig = LoadConfig()
@@ -255,6 +257,7 @@ local noCooldownAtivo = Config.noCooldown
 local noCooldownHooks, noCooldownLoopActive, abilityEventConn = {}, false, nil
 local stopBallAtivo = false
 local stopBallGUI, stopBallBtn = nil, nil
+local forcaBolaGUI, forcaBolaBtn = nil, nil
 local trazerBolaAtivo = false
 local trazerBolaGUI, trazerBolaBtn = nil, nil
 local autoGolTeam = Config.autoGolTeam or "Home"
@@ -890,6 +893,54 @@ end
 local function removerBotaoStopBall()
     if stopBallAtivo then toggleStopBallBtn() end
     if stopBallGUI then stopBallGUI:Destroy(); stopBallGUI = nil; stopBallBtn = nil end
+end
+
+-- ⭐ NOVO: Botão Força da Bola
+local function toggleForcaBolaBtn()
+    forcaBolaEnabled = not forcaBolaEnabled
+    Config.forcaBola = forcaBolaEnabled
+    SaveConfig()
+    if forcaBolaBtn then
+        if forcaBolaEnabled then
+            forcaBolaBtn.BackgroundColor3 = Color3.fromRGB(40, 167, 69)
+            forcaBolaBtn.Text = "Força Bola [ON]"
+        else
+            forcaBolaBtn.BackgroundColor3 = Color3.fromRGB(220, 53, 69)
+            forcaBolaBtn.Text = "Força Bola [OFF]"
+        end
+    end
+end
+
+local function criarBotaoForcaBola()
+    if forcaBolaGUI then return end
+    forcaBolaGUI = Instance.new("ScreenGui")
+    forcaBolaGUI.Name = "ForcaBolaGui"
+    forcaBolaGUI.ResetOnSpawn = false
+    forcaBolaGUI.Parent = CoreGui
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 160, 0, 45)
+    btn.Position = UDim2.new(0.5, -80, 0.40, 0)
+    if forcaBolaEnabled then
+        btn.BackgroundColor3 = Color3.fromRGB(40, 167, 69)
+        btn.Text = "Força Bola [ON]"
+    else
+        btn.BackgroundColor3 = Color3.fromRGB(220, 53, 69)
+        btn.Text = "Força Bola [OFF]"
+    end
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 16
+    btn.Active = true
+    btn.Draggable = true
+    btn.Parent = forcaBolaGUI
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = btn
+    btn.MouseButton1Click:Connect(toggleForcaBolaBtn)
+    forcaBolaBtn = btn
+    registrarBotao(btn, "ForcaBola")
+end
+
+local function removerBotaoForcaBola()
+    if forcaBolaGUI then forcaBolaGUI:Destroy(); forcaBolaGUI = nil; forcaBolaBtn = nil end
 end
 
 local function toggleTrazerBolaBtn()
@@ -1567,6 +1618,7 @@ player.CharacterAdded:Connect(function(char)
         end
         if Config.trazerBolaMostrar and not trazerBolaGUI then criarBotaoTrazerBola() end
         if Config.stopBallMostrar and not stopBallGUI then criarBotaoStopBall() end
+if Config.forcaBolaMostrar and not forcaBolaGUI then criarBotaoForcaBola() end
         if Config.botaoCamera and not cameraScreenGui then criarBotaoCameraFlutuante() end
         if Config.curvasAtivo and not curvasBotaoGUI then criarBotaoCurvas() end
         if Config.botaoTeamMostrar and not autoGolTeamGUI then criarBotaoTeam() end
@@ -1652,9 +1704,7 @@ local function teclaControleBolaCallback()
 end
 local function teclaStopBallCallback() toggleStopBallBtn() end
 local function teclaForcaBolaCallback()
-    forcaBolaEnabled = not forcaBolaEnabled
-    Config.forcaBola = forcaBolaEnabled
-    SaveConfig()
+    toggleForcaBolaBtn()
 end
 local function teclaCurvaCallback()
     curvasEnabled = not curvasEnabled
@@ -1844,6 +1894,22 @@ MainTab:CreateToggle({
     Flag = "forcaBola",
     CurrentValue = Config.forcaBola,
     Callback = function(v) forcaBolaEnabled = v; Config.forcaBola = v; SaveConfig() end,
+})
+MainTab:CreateToggle({
+    Name = "Força da Bola",
+    Desc = "Chute potente sempre",
+    Flag = "forcaBola",
+    CurrentValue = Config.forcaBola,
+    Callback = function(v)
+        forcaBolaEnabled = v
+        Config.forcaBola = v
+        SaveConfig()
+        -- ⭐ Atualiza o botão flutuante se ele existir
+        if forcaBolaBtn then
+            forcaBolaBtn.BackgroundColor3 = v and Color3.fromRGB(40, 167, 69) or Color3.fromRGB(220, 53, 69)
+            forcaBolaBtn.Text = v and "Força Bola [ON]" or "Força Bola [OFF]"
+        end
+    end,
 })
 MainTab:CreateSlider({
     Name = "Força Máxima",
@@ -2145,6 +2211,7 @@ end)
 if Config.botaoFlutuante then task.wait(0.5); criarBotaoFlutuante(); criarSlideFlutuante() end
 if Config.trazerBolaMostrar then task.wait(0.5); criarBotaoTrazerBola() end
 if Config.stopBallMostrar then task.wait(0.5); criarBotaoStopBall() end
+if Config.forcaBolaMostrar then task.wait(0.5); criarBotaoForcaBola() end
 if Config.botaoCamera then task.wait(0.5); criarBotaoCameraFlutuante() end
 if Config.curvasAtivo then task.wait(0.5); criarBotaoCurvas() end
 if Config.botaoTeamMostrar then task.wait(0.5); criarBotaoTeam() end
