@@ -2054,3 +2054,60 @@ local _renderTick = 0
 RunService.RenderStepped:Connect(function()
     _renderTick = _renderTick + 1
     if _renderTick % 2 == 0 then
+        pcall(processarAutoGk)
+    end
+    if _renderTick % 6 == 0 then
+        pcall(antiCantisine)
+        pcall(cameraLock)
+    end
+    if walkBoost then
+        pcall(function()
+            local char = player.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if hum and root then
+                if walkAttachedCharacter ~= char or not walkBodyVelocity or not walkBodyVelocity.Parent then
+                    walkAttachedCharacter = char
+                    criarWalkBodyVelocity(char)
+                end
+                if walkBodyVelocity then
+                    local md = hum.MoveDirection
+                    walkBodyVelocity.Velocity = (md.Magnitude > 0) and (md * walkSpeedValue) or Vector3.zero
+                end
+            end
+        end)
+    end
+end)
+
+-- ============================================
+-- 🚀 APLICAR ESTADOS SALVOS
+-- ============================================
+task.spawn(function()
+    task.wait(0.5)
+    if Config.botaoFlutuante then criarBotaoFlutuante(); criarSlideFlutuante() end
+    if Config.trazerBolaMostrar then criarBotaoTrazerBola() end
+    if Config.stopBallMostrar then criarBotaoStopBall() end
+    if Config.forcaBolaMostrar then criarBotaoForcaBola() end
+    if Config.botaoCamera then criarBotaoCameraFlutuante() end
+    if Config.curvasAtivo then criarBotaoCurvas() end
+    if Config.botaoTeamMostrar then criarBotaoTeam() end
+    if Config.autoGkAtivo then criarVisuaisAutoGk() end
+    if Config.walkSpeedAtivo then ativarWalkSpeed(true) end
+    if Config.noCooldown then ativarNoCooldown(true) end
+    aplicarFixaButton()
+    aplicarTecla("Aimbot", Config.teclaAimbot, teclaAimbotCallback)
+    aplicarTecla("TrazerBola", Config.teclaTrazerBola, teclaTrazerBolaCallback)
+    aplicarTecla("ControleBola", Config.teclaControleBola, teclaControleBolaCallback)
+    aplicarTecla("StopBall", Config.teclaStopBall, teclaStopBallCallback)
+    aplicarTecla("ForcaBola", Config.teclaForcaBola, teclaForcaBolaCallback)
+    aplicarTecla("Curva", Config.teclaCurva, teclaCurvaCallback)
+    atualizarHUDTeclas()
+end)
+
+pcall(function()
+    StarterGui:SetCore("SendNotification", {
+        Title = "Blue Lock Rivals v8",
+        Text = "Otimizado! Tecla F = Força da Bola",
+        Duration = 4,
+    })
+end)
