@@ -1,5 +1,5 @@
 --[[
-    ⚽ Blue Lock Rivals – Airflow UI (V9 – Auto GK: pulo direcional sem BodyVelocity)
+    ⚽ Blue Lock Rivals – Airflow UI (V9.1 – Auto GK sem BodyVelocity + Força Bola como Botão)
 ]]
 
 local Players = game:GetService("Players")
@@ -22,9 +22,9 @@ local function loadAirflowUI()
         local patched = source
         pcall(function()
             patched = patched:gsub("Bem%-Vindo SorHub Universal EsportV7", "Blue Lock Rivals")
-            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v9")
+            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v9.1")
             patched = patched:gsub("SorHub Universal Esport", "Blue Lock Rivals")
-            patched = patched:gsub("EsportV7", "v9")
+            patched = patched:gsub("EsportV7", "v9.1")
         end)
         if patched ~= source then
             local fn = loadstring(patched)
@@ -63,7 +63,8 @@ local Config = {
     botaoFlutuante = false, aimbotPersonagem = false, aimbotCamera = false,
     botaoCamera = false, visaoBola = false, advinhaChute = false,
     reachBola = false, mostrarESP = false,
-    forcaBola = false, curvasAtivo = false, dribleAtivo = false,
+    forcaBola = false, forcaBolaMostrar = false,  -- ⭐ V9.1: botão Força Bola
+    curvasAtivo = false, dribleAtivo = false,
     dribleTolerancia = 0,
     statsToggle = false, fpsModeAtivo = false, fpsModeLevel = 0,
     pingMenos = false, walkSpeedAtivo = false, walkSpeedValue = 70,
@@ -251,6 +252,7 @@ local stopBallAtivo = false
 local stopBallGUI, stopBallBtn = nil, nil
 local trazerBolaAtivo = false
 local trazerBolaGUI, trazerBolaBtn = nil, nil
+local forcaBolaGUI, forcaBolaBtn = nil, nil  -- ⭐ V9.1
 local autoGolTeam = Config.autoGolTeam or "Home"
 local autoGolToggle = Config.autoGolToggle
 local autoGolRunning = false
@@ -919,6 +921,55 @@ local function removerBotaoTrazerBola()
     if trazerBolaGUI then trazerBolaGUI:Destroy(); trazerBolaGUI = nil; trazerBolaBtn = nil end
 end
 
+-- ⭐ V9.1: BOTÃO FORÇA BOLA
+local function toggleForcaBolaBtn()
+    forcaBolaEnabled = not forcaBolaEnabled
+    Config.forcaBola = forcaBolaEnabled
+    SaveConfig()
+    if forcaBolaBtn then
+        if forcaBolaEnabled then
+            forcaBolaBtn.BackgroundColor3 = Color3.fromRGB(40, 167, 69)
+            forcaBolaBtn.Text = "Força Bola [ON]"
+        else
+            forcaBolaBtn.BackgroundColor3 = Color3.fromRGB(220, 53, 69)
+            forcaBolaBtn.Text = "Força Bola [OFF]"
+        end
+    end
+end
+
+local function criarBotaoForcaBola()
+    if forcaBolaGUI then return end
+    forcaBolaGUI = Instance.new("ScreenGui")
+    forcaBolaGUI.Name = "ForcaBolaGui"
+    forcaBolaGUI.ResetOnSpawn = false
+    forcaBolaGUI.Parent = CoreGui
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 160, 0, 45)
+    btn.Position = UDim2.new(0.5, -80, 0.40, 0)
+    if forcaBolaEnabled then
+        btn.BackgroundColor3 = Color3.fromRGB(40, 167, 69)
+        btn.Text = "Força Bola [ON]"
+    else
+        btn.BackgroundColor3 = Color3.fromRGB(220, 53, 69)
+        btn.Text = "Força Bola [OFF]"
+    end
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 16
+    btn.Active = true
+    btn.Draggable = true
+    btn.Parent = forcaBolaGUI
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = btn
+    btn.MouseButton1Click:Connect(toggleForcaBolaBtn)
+    forcaBolaBtn = btn
+    registrarBotao(btn, "ForcaBola")
+end
+
+local function removerBotaoForcaBola()
+    if forcaBolaEnabled then toggleForcaBolaBtn() end
+    if forcaBolaGUI then forcaBolaGUI:Destroy(); forcaBolaGUI = nil; forcaBolaBtn = nil end
+end
+
 local function atualizarBotaoTeam()
     if not autoGolTeamBtn then return end
     if autoGolTeam == "Home" then
@@ -1316,7 +1367,6 @@ local function bolaVaiEntrarNoTriangulo(leadTime)
     return emZonaAgora or emZonaFuturo
 end
 
--- ⭐ V9: ANDA NORMAL ATÉ BOLA (bola parada/lenta)
 local function andarAteBolaAutoGk()
     local char = player.Character
     if not char then return end
@@ -1331,8 +1381,6 @@ local function andarAteBolaAutoGk()
     end
 end
 
--- ⭐ V9: PULO SEM BODYVELOCITY — só direção + jump + Q
--- Detecta se bola está vindo em LINHA RETA (head-on) → sem inclinação
 local function fazerPuloAutoGk()
     local agora = tick()
     if agora - gkUltimoPulo < gkCooldown then return end
@@ -1355,7 +1403,6 @@ local function fazerPuloAutoGk()
     local vel = ballPart.AssemblyLinearVelocity
     local speed = vel.Magnitude
 
-    -- IA: se bola está indo EMBORA, não persegue
     if speed > 15 then
         local toBall = ballPart.Position - hrp.Position
         if toBall.Magnitude > 0.1 and vel.Unit:Dot(toBall.Unit) > 0.6 then
@@ -1370,20 +1417,14 @@ local function fazerPuloAutoGk()
     local temDirVel = direcaoVel.Magnitude > 0.5
     if temDirVel then direcaoVel = direcaoVel.Unit end
 
-    -- ⭐ NOVO V9: detecção de LINHA RETA (bola vindo head-on pro GK)
     local toBallDir = Vector3.new(ballPart.Position.X - hrp.Position.X, 0, ballPart.Position.Z - hrp.Position.Z)
     local linhaReta = false
     if temDirVel and toBallDir.Magnitude > 0.5 then
-        -- dot < -0.85 = bola vindo dentro de ~30° de "reto pra mim"
         if direcaoVel:Dot(toBallDir.Unit) < -0.85 then
             linhaReta = true
         end
     end
 
-    -- ⭐ IA DE PULO:
-    --   - Linha reta (head-on): pula reto SEM inclinação
-    --   - Angulada + rápida (>=25): inclina atrás da bola (offset = slide × speed/40)
-    --   - Lenta (<25): pula reto com previsão
     if speed >= 25 and not linhaReta then
         local offset = gkSlide * math.min(speed / 40, 4)
         if temDirVel then
@@ -1396,7 +1437,6 @@ local function fazerPuloAutoGk()
         end
     end
 
-    -- Vira para o alvo (SEM BodyVelocity!)
     local direcao = Vector3.new(posAlvo.X - hrp.Position.X, 0, posAlvo.Z - hrp.Position.Z)
     if direcao.Magnitude > 0.1 then
         hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + direcao.Unit)
@@ -1420,7 +1460,6 @@ local function processarAutoGk()
 
     local speed = ballPart.AssemblyLinearVelocity.Magnitude
 
-    -- IA: bola PARADA/LENTA (< 15) e na zona → ANDA normal até ela
     if speed < 15 then
         if bolaNaRange2(ballPart) then
             andarAteBolaAutoGk()
@@ -1428,7 +1467,6 @@ local function processarAutoGk()
         return
     end
 
-    -- Bola MÉDIA/RÁPIDA (>= 15): pula (reto se head-on, inclinado se angular)
     if not bolaVaiEntrarNoTriangulo(gkPrevisao) then return end
     fazerPuloAutoGk()
 end
@@ -1612,6 +1650,7 @@ player.CharacterAdded:Connect(function(char)
             criarBotaoFlutuante(); criarSlideFlutuante()
         end
         if Config.trazerBolaMostrar and not trazerBolaGUI then criarBotaoTrazerBola() end
+        if Config.forcaBolaMostrar and not forcaBolaGUI then criarBotaoForcaBola() end  -- ⭐ V9.1
         if Config.stopBallMostrar and not stopBallGUI then criarBotaoStopBall() end
         if Config.botaoCamera and not cameraScreenGui then criarBotaoCameraFlutuante() end
         if Config.curvasAtivo and not curvasBotaoGUI then criarBotaoCurvas() end
@@ -1697,11 +1736,7 @@ local function teclaControleBolaCallback()
     end
 end
 local function teclaStopBallCallback() toggleStopBallBtn() end
-local function teclaForcaBolaCallback()
-    forcaBolaEnabled = not forcaBolaEnabled
-    Config.forcaBola = forcaBolaEnabled
-    SaveConfig()
-end
+local function teclaForcaBolaCallback() toggleForcaBolaBtn() end  -- ⭐ V9.1: botão
 local function teclaCurvaCallback()
     curvasEnabled = not curvasEnabled
     Config.curvasAtivo = curvasEnabled
@@ -1740,7 +1775,7 @@ end
 -- ========== UI – AIRFLOW ==========
 local Window = Airflow:CreateWindow({
     Name = "Blue Lock Rivals",
-    LoadingSubtitle = "v9",
+    LoadingSubtitle = "v9.1",
     Icon = "wind",
     Theme = "Midnight",
     ToggleUIKeybind = "RightShift",
@@ -1884,12 +1919,16 @@ MainTab:CreateToggle({
 })
 
 MainTab:CreateSection("Extras")
+-- ⭐ V9.1: Força Bola virou BOTÃO FLUTUANTE
 MainTab:CreateToggle({
-    Name = "Força da Bola",
-    Desc = "Chute potente sempre",
+    Name = "Botão (Força Bola)",
+    Desc = "Botão flutuante que ativa a força ao clicar",
     Flag = "forcaBola",
-    CurrentValue = Config.forcaBola,
-    Callback = function(v) forcaBolaEnabled = v; Config.forcaBola = v; SaveConfig() end,
+    CurrentValue = Config.forcaBolaMostrar,
+    Callback = function(v)
+        Config.forcaBolaMostrar = v; SaveConfig()
+        if v then criarBotaoForcaBola() else removerBotaoForcaBola() end
+    end,
 })
 MainTab:CreateSlider({
     Name = "Força Máxima",
@@ -2168,7 +2207,6 @@ RunService.Heartbeat:Connect(function()
     atualizarVisuaisAutoGk()
 end)
 
--- RenderStepped: Auto GK + Anti-Cantisine + WalkSpeed (sem conflito com dive)
 RunService.RenderStepped:Connect(function()
     processarAutoGk()
     antiCantisine()
@@ -2196,6 +2234,7 @@ end)
 -- ========== APLICAR ESTADOS SALVOS ==========
 if Config.botaoFlutuante then task.wait(0.5); criarBotaoFlutuante(); criarSlideFlutuante() end
 if Config.trazerBolaMostrar then task.wait(0.5); criarBotaoTrazerBola() end
+if Config.forcaBolaMostrar then task.wait(0.5); criarBotaoForcaBola() end  -- ⭐ V9.1
 if Config.stopBallMostrar then task.wait(0.5); criarBotaoStopBall() end
 if Config.botaoCamera then task.wait(0.5); criarBotaoCameraFlutuante() end
 if Config.curvasAtivo then task.wait(0.5); criarBotaoCurvas() end
@@ -2216,8 +2255,8 @@ atualizarHUDTeclas()
 
 pcall(function()
     game:GetService("StarterGui"):SetCore("SendNotification",{
-        Title = "Blue Lock Rivals v9",
-        Text = "Auto GK: pulo direcional sem BodyVelocity + detecção head-on",
+        Title = "Blue Lock Rivals v9.1",
+        Text = "Força da Bola agora é Botão Flutuante + Auto GK sem BodyVelocity",
         Duration = 4
     })
 end)
