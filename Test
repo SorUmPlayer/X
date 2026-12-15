@@ -1,5 +1,5 @@
 --[[
-    ⚽ Blue Lock Rivals – Airflow UI (V8 – Auto GK Inteligente + Reach sem Magnet)
+    ⚽ Blue Lock Rivals – Airflow UI (V9 – Auto GK: pulo direcional sem BodyVelocity)
 ]]
 
 local Players = game:GetService("Players")
@@ -15,7 +15,6 @@ local Stats = game:GetService("Stats")
 local player = Players.LocalPlayer
 local camera = Workspace.CurrentCamera
 
--- ⭐ Carrega Airflow com patch de branding
 local function loadAirflowUI()
     local url = "https://raw.githubusercontent.com/snowdevlol/Airflow-UI/main/Source.luau"
     local ok, source = pcall(function() return game:HttpGet(url) end)
@@ -23,9 +22,9 @@ local function loadAirflowUI()
         local patched = source
         pcall(function()
             patched = patched:gsub("Bem%-Vindo SorHub Universal EsportV7", "Blue Lock Rivals")
-            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v8")
+            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v9")
             patched = patched:gsub("SorHub Universal Esport", "Blue Lock Rivals")
-            patched = patched:gsub("EsportV7", "v8")
+            patched = patched:gsub("EsportV7", "v9")
         end)
         if patched ~= source then
             local fn = loadstring(patched)
@@ -72,7 +71,7 @@ local Config = {
     stopBallMostrar = false, trazerBolaMostrar = false, autoGolToggle = false,
     antiCantisine = false, cameraLock = false,
     autoGkAtivo = false, gkLargura = 20, gkTamanho = 20, gkPrevisao = 0,
-    gkSlide = 4,  -- ⭐ NOVO V8
+    gkSlide = 4,
     buttonPositions = {},
     teclaAimbot = "", teclaTrazerBola = "", teclaControleBola = "",
     teclaStopBall = "", teclaForcaBola = "", teclaCurva = "",
@@ -261,7 +260,6 @@ local autoGolTeamGUI, autoGolTeamBtn = nil, nil
 local antiCantisineAtivo = Config.antiCantisine
 local cameraLockAtivo = Config.cameraLock
 
--- ⭐ Auto GK variables
 local autoGkAtivo = Config.autoGkAtivo
 local gkLargura = Config.gkLargura
 local gkTamanho = Config.gkTamanho
@@ -296,7 +294,6 @@ local function bolaNaRange2(ballPart)
     return math.abs(relativo.X) <= gkLargura and math.abs(relativo.Z) <= gkTamanho
 end
 
--- ⭐ V8: REACH SEM MAGNET
 local function aplicarReachBola()
     if not hitbox then return end
     local agora = tick()
@@ -313,7 +310,7 @@ local function aplicarReachBola()
         hitboxBloqueada = true
         hitboxBloqueadaAte = agora + 0.7
         if autoGkAtivo then
-            magnetCooldownUntil = agora + 2.0  -- ⭐ 2s cooldown após pegar bola
+            magnetCooldownUntil = agora + 2.0
         end
         if hitbox.Size ~= Vector3.new(1, 1, 1) or hitbox.Transparency ~= hitboxOriginalTransparency then
             hitbox.Size = Vector3.new(1, 1, 1)
@@ -341,7 +338,6 @@ local function aplicarReachBola()
     end
     hitboxBloqueada = false
 
-    -- ⭐ AUTO GK REACH: só aumenta hitbox, SEM magnet/velocity
     if autoGkAtivo and agora >= magnetCooldownUntil then
         local ballPart = getBallPart()
         if ballPart and bolaNaRange2(ballPart) then
@@ -1320,7 +1316,7 @@ local function bolaVaiEntrarNoTriangulo(leadTime)
     return emZonaAgora or emZonaFuturo
 end
 
--- ⭐ V8: ANDA NORMAL ATÉ A BOLA (bola parada/lenta)
+-- ⭐ V9: ANDA NORMAL ATÉ BOLA (bola parada/lenta)
 local function andarAteBolaAutoGk()
     local char = player.Character
     if not char then return end
@@ -1335,7 +1331,8 @@ local function andarAteBolaAutoGk()
     end
 end
 
--- ⭐ V8: IA INTELIGENTE DE PULO (reto vs inclinado baseado na velocidade)
+-- ⭐ V9: PULO SEM BODYVELOCITY — só direção + jump + Q
+-- Detecta se bola está vindo em LINHA RETA (head-on) → sem inclinação
 local function fazerPuloAutoGk()
     local agora = tick()
     if agora - gkUltimoPulo < gkCooldown then return end
@@ -1368,51 +1365,41 @@ local function fazerPuloAutoGk()
 
     gkUltimoPulo = agora
 
-    -- ⭐ IA: decide tipo de pulo baseado em velocidade
-    local posAlvo
+    local posAlvo = ballPart.Position
     local direcaoVel = Vector3.new(vel.X, 0, vel.Z)
     local temDirVel = direcaoVel.Magnitude > 0.5
     if temDirVel then direcaoVel = direcaoVel.Unit end
 
-    if speed >= 25 then
-        -- INCLINADO: offset proporcional à velocidade
-        -- offset = slide × (speed / 40)  → 40=slide | 150=slide×3.75
+    -- ⭐ NOVO V9: detecção de LINHA RETA (bola vindo head-on pro GK)
+    local toBallDir = Vector3.new(ballPart.Position.X - hrp.Position.X, 0, ballPart.Position.Z - hrp.Position.Z)
+    local linhaReta = false
+    if temDirVel and toBallDir.Magnitude > 0.5 then
+        -- dot < -0.85 = bola vindo dentro de ~30° de "reto pra mim"
+        if direcaoVel:Dot(toBallDir.Unit) < -0.85 then
+            linhaReta = true
+        end
+    end
+
+    -- ⭐ IA DE PULO:
+    --   - Linha reta (head-on): pula reto SEM inclinação
+    --   - Angulada + rápida (>=25): inclina atrás da bola (offset = slide × speed/40)
+    --   - Lenta (<25): pula reto com previsão
+    if speed >= 25 and not linhaReta then
         local offset = gkSlide * math.min(speed / 40, 4)
         if temDirVel then
             posAlvo = ballPart.Position + direcaoVel * offset
-        else
-            posAlvo = ballPart.Position
         end
     else
-        -- RETO: previsão simples (com gravidade)
         if gkPrevisao > 0 and speed > 5 then
             local gravity = Vector3.new(0, -workspace.Gravity, 0)
             posAlvo = ballPart.Position + (vel * gkPrevisao) + (gravity * 0.5 * gkPrevisao * gkPrevisao)
-        else
-            posAlvo = ballPart.Position
         end
     end
 
-    -- Vira para o alvo
+    -- Vira para o alvo (SEM BodyVelocity!)
     local direcao = Vector3.new(posAlvo.X - hrp.Position.X, 0, posAlvo.Z - hrp.Position.Z)
     if direcao.Magnitude > 0.1 then
         hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + direcao.Unit)
-    end
-
-    -- ⭐ Dive: BodyVelocity horizontal para ir atrás da bola
-    if direcao.Magnitude > 1 then
-        local old = hrp:FindFirstChild("AutoGkDiveBoost")
-        if old then old:Destroy() end
-        local bv = Instance.new("BodyVelocity")
-        bv.Name = "AutoGkDiveBoost"
-        bv.MaxForce = Vector3.new(1e6, 0, 1e6)
-        local dist = direcao.Magnitude
-        local bvSpeed = math.clamp(dist * 8, 40, 250)
-        bv.Velocity = direcao.Unit * bvSpeed
-        bv.Parent = hrp
-        task.delay(0.35, function()
-            if bv and bv.Parent then bv:Destroy() end
-        end)
     end
 
     hum.Jump = true
@@ -1424,7 +1411,6 @@ local function fazerPuloAutoGk()
     end)
 end
 
--- ⭐ V8: processa Auto GK com IA de velocidade
 local function processarAutoGk()
     if not autoGkAtivo then return end
     if alguemTemBola() or euTenhoBola() then return end
@@ -1442,7 +1428,7 @@ local function processarAutoGk()
         return
     end
 
-    -- Bola MÉDIA/RÁPIDA (>= 15): pula (reto ou inclinado, decidido dentro)
+    -- Bola MÉDIA/RÁPIDA (>= 15): pula (reto se head-on, inclinado se angular)
     if not bolaVaiEntrarNoTriangulo(gkPrevisao) then return end
     fazerPuloAutoGk()
 end
@@ -1754,7 +1740,7 @@ end
 -- ========== UI – AIRFLOW ==========
 local Window = Airflow:CreateWindow({
     Name = "Blue Lock Rivals",
-    LoadingSubtitle = "v8",
+    LoadingSubtitle = "v9",
     Icon = "wind",
     Theme = "Midnight",
     ToggleUIKeybind = "RightShift",
@@ -1954,7 +1940,7 @@ MainTab:CreateToggle({
 MainTab:CreateSection("Auto GK")
 MainTab:CreateToggle({
     Name = "Auto GK",
-    Desc = "IA inteligente: anda / pula reto / pula inclinado + reach automático",
+    Desc = "IA: anda / pula reto (head-on) / pula inclinado (angular) + reach",
     Flag = "autoGk",
     CurrentValue = Config.autoGkAtivo,
     Callback = function(v)
@@ -1983,10 +1969,9 @@ MainTab:CreateSlider({
     CurrentValue = Config.gkPrevisao,
     Callback = function(v) gkPrevisao = v; Config.gkPrevisao = v; SaveConfig() end,
 })
--- ⭐ NOVO V8: SLIDE (offset do pulo inclinado)
 MainTab:CreateSlider({
     Name = "Slide (Distância)",
-    Desc = "0-10 | Offset do pulo atrás da bola (auto-ajusta com velocidade)",
+    Desc = "0-10 | Offset do pulo atrás da bola (só em bolas anguladas)",
     Range = { 0, 10 }, Increment = 0.5,
     CurrentValue = Config.gkSlide or 4,
     Callback = function(v) gkSlide = v; Config.gkSlide = v; SaveConfig() end,
@@ -2183,7 +2168,7 @@ RunService.Heartbeat:Connect(function()
     atualizarVisuaisAutoGk()
 end)
 
--- RenderStepped: Auto GK (antes da física) + Anti-Cantisine + WalkSpeed
+-- RenderStepped: Auto GK + Anti-Cantisine + WalkSpeed (sem conflito com dive)
 RunService.RenderStepped:Connect(function()
     processarAutoGk()
     antiCantisine()
@@ -2202,12 +2187,7 @@ RunService.RenderStepped:Connect(function()
             end
             if walkBodyVelocity then
                 local md = hum.MoveDirection
-                -- ⭐ V8: protege contra conflito com dive do Auto GK
-                if root:FindFirstChild("AutoGkDiveBoost") then
-                    walkBodyVelocity.Velocity = Vector3.zero
-                else
-                    walkBodyVelocity.Velocity = (md.Magnitude > 0) and (md * walkSpeedValue) or Vector3.zero
-                end
+                walkBodyVelocity.Velocity = (md.Magnitude > 0) and (md * walkSpeedValue) or Vector3.zero
             end
         end
     end
@@ -2236,8 +2216,8 @@ atualizarHUDTeclas()
 
 pcall(function()
     game:GetService("StarterGui"):SetCore("SendNotification",{
-        Title = "Blue Lock Rivals v8",
-        Text = "Auto GK Inteligente ativado — IA de velocidade + reach sem magnet",
+        Title = "Blue Lock Rivals v9",
+        Text = "Auto GK: pulo direcional sem BodyVelocity + detecção head-on",
         Duration = 4
     })
 end)
