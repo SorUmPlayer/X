@@ -1,5 +1,5 @@
 --[[
-    ⚽ Blue Lock Rivals – Airflow UI (V9.1 – Auto GK sem BodyVelocity + Força Bola como Botão)
+    ⚽ Blue Lock Rivals – Airflow UI (v8.2 – Team ESP + Auto GK sem BodyVelocity + Força Bola como Botão)
 ]]
 
 local Players = game:GetService("Players")
@@ -22,9 +22,9 @@ local function loadAirflowUI()
         local patched = source
         pcall(function()
             patched = patched:gsub("Bem%-Vindo SorHub Universal EsportV7", "Blue Lock Rivals")
-            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v9.1")
+            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v8.2")
             patched = patched:gsub("SorHub Universal Esport", "Blue Lock Rivals")
-            patched = patched:gsub("EsportV7", "v9.1")
+            patched = patched:gsub("EsportV7", "v8.2")
         end)
         if patched ~= source then
             local fn = loadstring(patched)
@@ -63,7 +63,7 @@ local Config = {
     botaoFlutuante = false, aimbotPersonagem = false, aimbotCamera = false,
     botaoCamera = false, visaoBola = false, advinhaChute = false,
     reachBola = false, mostrarESP = false,
-    forcaBola = false, forcaBolaMostrar = false,  -- ⭐ V9.1: botão Força Bola
+    forcaBola = false, forcaBolaMostrar = false,  -- ⭐ v8.2: botão Força Bola
     curvasAtivo = false, dribleAtivo = false,
     dribleTolerancia = 0,
     statsToggle = false, fpsModeAtivo = false, fpsModeLevel = 0,
@@ -73,6 +73,8 @@ local Config = {
     antiCantisine = false, cameraLock = false,
     autoGkAtivo = false, gkLargura = 20, gkTamanho = 20, gkPrevisao = 0,
     gkSlide = 4,
+    -- Team ESP (novo v8.2)
+    teamEspEnabled = false, teamEspMode = "All",
     buttonPositions = {},
     teclaAimbot = "", teclaTrazerBola = "", teclaControleBola = "",
     teclaStopBall = "", teclaForcaBola = "", teclaCurva = "",
@@ -252,7 +254,7 @@ local stopBallAtivo = false
 local stopBallGUI, stopBallBtn = nil, nil
 local trazerBolaAtivo = false
 local trazerBolaGUI, trazerBolaBtn = nil, nil
-local forcaBolaGUI, forcaBolaBtn = nil, nil  -- ⭐ V9.1
+local forcaBolaGUI, forcaBolaBtn = nil, nil
 local autoGolTeam = Config.autoGolTeam or "Home"
 local autoGolToggle = Config.autoGolToggle
 local autoGolRunning = false
@@ -273,6 +275,161 @@ local gkUltimoPulo = 0
 local gkCirculoVisual = nil
 local gkTrianguloVisual = nil
 local magnetCooldownUntil = 0
+
+-- ===== TEAM ESP (novo v8.2) =====
+local teamEspEnabled = Config.teamEspEnabled
+local teamEspMode = Config.teamEspMode or "All"
+local TEAM_ESP_COLORS = {
+    Ally  = Color3.fromRGB(0, 255, 100),  -- verde (aliado)
+    Enemy = Color3.fromRGB(255, 65, 65),  -- vermelho (inimigo)
+}
+local TEAM_ESP_HIGHLIGHT = "TeamOutlineESP"
+local TEAM_ESP_BILLBOARD = "TeamTagESP"
+local teamEspObjects = {}
+
+local function getTeamOf(p)
+    local v = p:FindFirstChild("Values")
+    if v then
+        local t = v:FindFirstChild("Team")
+        if t then return tostring(t.Value) end
+    end
+    if p.Team then return p.Team.Name end
+    return nil
+end
+
+local function clearTeamESP(p, char)
+    teamEspObjects[p] = nil
+    if char then
+        local h = char:FindFirstChild(TEAM_ESP_HIGHLIGHT)
+        if h then h:Destroy() end
+        local head = char:FindFirstChild("Head")
+        local b = head and head:FindFirstChild(TEAM_ESP_BILLBOARD)
+        if b then b:Destroy() end
+    end
+end
+
+local function clearAllTeamESP()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Character then
+            clearTeamESP(p, p.Character)
+        end
+    end
+    teamEspObjects = {}
+end
+
+local function updateTeamESP(p, char)
+    if not teamEspEnabled or p == player or not char then
+        clearTeamESP(p, char)
+        return
+    end
+    local myTeam = getTeamOf(player)
+    local pTeam = getTeamOf(p)
+    if not myTeam or not pTeam then
+        clearTeamESP(p, char)
+        return
+    end
+    local isAlly = (pTeam == myTeam)
+    local rel = isAlly and "Ally" or "Enemy"
+    local show = false
+    if teamEspMode == "All" then show = true
+    elseif teamEspMode == "Time" then show = isAlly
+    elseif teamEspMode == "Adversário" then show = not isAlly
+    end
+    if not show then
+        clearTeamESP(p, char)
+        return
+    end
+    local color = TEAM_ESP_COLORS[rel]
+    local head = char:FindFirstChild("Head")
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not head or not root then
+        clearTeamESP(p, char)
+        return
+    end
+
+    -- Highlight (contorno)
+    local highlight = char:FindFirstChild(TEAM_ESP_HIGHLIGHT) or Instance.new("Highlight")
+    highlight.Name = TEAM_ESP_HIGHLIGHT
+    highlight.Adornee = char
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.OutlineColor = color
+    highlight.OutlineTransparency = 0
+    highlight.FillColor = color
+    highlight.FillTransparency = 0.85
+    highlight.Parent = char
+
+    -- Billboard (nome + distância)
+    local billboard = head:FindFirstChild(TEAM_ESP_BILLBOARD)
+    local label
+    if not billboard then
+        billboard = Instance.new("BillboardGui")
+        billboard.Name = TEAM_ESP_BILLBOARD
+        billboard.Adornee = head
+        billboard.Size = UDim2.fromOffset(220, 30)
+        billboard.StudsOffset = Vector3.new(0, 2.5, 0)
+        billboard.AlwaysOnTop = true
+        billboard.MaxDistance = math.huge
+        billboard.Parent = head
+
+        label = Instance.new("TextLabel")
+        label.Name = "InfoLabel"
+        label.Size = UDim2.fromScale(1, 1)
+        label.BackgroundTransparency = 1
+        label.Font = Enum.Font.GothamBold
+        label.TextSize = 14
+        label.Text = p.Name .. " | 0"
+        label.Parent = billboard
+
+        local stroke = Instance.new("UIStroke")
+        stroke.Thickness = 1.5
+        stroke.Color = Color3.fromRGB(0, 0, 0)
+        stroke.Parent = label
+    else
+        label = billboard:FindFirstChild("InfoLabel")
+    end
+
+    if label then
+        label.TextColor3 = color
+        teamEspObjects[p] = {
+            character = char,
+            root = root,
+            label = label,
+        }
+    end
+end
+
+local function setupTeamESPPlayer(p)
+    if p == player then return end
+    if p.Character then task.spawn(updateTeamESP, p, p.Character) end
+    p.CharacterAdded:Connect(function(c)
+        task.wait(0.5)
+        if teamEspEnabled then updateTeamESP(p, c) end
+    end)
+    p:GetPropertyChangedSignal("Team"):Connect(function()
+        if p.Character and teamEspEnabled then updateTeamESP(p, p.Character) end
+    end)
+end
+
+for _, p in ipairs(Players:GetPlayers()) do setupTeamESPPlayer(p) end
+Players.PlayerAdded:Connect(setupTeamESPPlayer)
+Players.PlayerRemoving:Connect(function(p)
+    clearTeamESP(p, p.Character)
+end)
+
+-- Atualiza ESP periodicamente (captura troca de time e mudança de modo)
+task.spawn(function()
+    while true do
+        task.wait(0.3)
+        if teamEspEnabled then
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= player and p.Character then
+                    updateTeamESP(p, p.Character)
+                end
+            end
+        end
+    end
+end)
+-- ===== FIM TEAM ESP =====
 
 local function shouldAimbotWork()
     if euTenhoBola() then
@@ -921,7 +1078,7 @@ local function removerBotaoTrazerBola()
     if trazerBolaGUI then trazerBolaGUI:Destroy(); trazerBolaGUI = nil; trazerBolaBtn = nil end
 end
 
--- ⭐ V9.1: BOTÃO FORÇA BOLA
+-- ⭐ v8.2: BOTÃO FORÇA BOLA
 local function toggleForcaBolaBtn()
     forcaBolaEnabled = not forcaBolaEnabled
     Config.forcaBola = forcaBolaEnabled
@@ -1650,7 +1807,7 @@ player.CharacterAdded:Connect(function(char)
             criarBotaoFlutuante(); criarSlideFlutuante()
         end
         if Config.trazerBolaMostrar and not trazerBolaGUI then criarBotaoTrazerBola() end
-        if Config.forcaBolaMostrar and not forcaBolaGUI then criarBotaoForcaBola() end  -- ⭐ V9.1
+        if Config.forcaBolaMostrar and not forcaBolaGUI then criarBotaoForcaBola() end
         if Config.stopBallMostrar and not stopBallGUI then criarBotaoStopBall() end
         if Config.botaoCamera and not cameraScreenGui then criarBotaoCameraFlutuante() end
         if Config.curvasAtivo and not curvasBotaoGUI then criarBotaoCurvas() end
@@ -1736,7 +1893,7 @@ local function teclaControleBolaCallback()
     end
 end
 local function teclaStopBallCallback() toggleStopBallBtn() end
-local function teclaForcaBolaCallback() toggleForcaBolaBtn() end  -- ⭐ V9.1: botão
+local function teclaForcaBolaCallback() toggleForcaBolaBtn() end
 local function teclaCurvaCallback()
     curvasEnabled = not curvasEnabled
     Config.curvasAtivo = curvasEnabled
@@ -1775,7 +1932,7 @@ end
 -- ========== UI – AIRFLOW ==========
 local Window = Airflow:CreateWindow({
     Name = "Blue Lock Rivals",
-    LoadingSubtitle = "v9.1",
+    LoadingSubtitle = "v8.2",
     Icon = "wind",
     Theme = "Midnight",
     ToggleUIKeybind = "RightShift",
@@ -1889,6 +2046,48 @@ MainTab:CreateToggle({
     end,
 })
 
+MainTab:CreateSection("Previsão")
+MainTab:CreateToggle({
+    Name = "ESP Time",
+    Desc = "Contorno + nome + distância (aliado verde, inimigo vermelho)",
+    Flag = "teamEsp",
+    CurrentValue = Config.teamEspEnabled,
+    Callback = function(v)
+        teamEspEnabled = v
+        Config.teamEspEnabled = v
+        SaveConfig()
+        if not v then
+            clearAllTeamESP()
+        else
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= player and p.Character then
+                    updateTeamESP(p, p.Character)
+                end
+            end
+        end
+    end,
+})
+MainTab:CreateDropdown({
+    Name = "Modo ESP",
+    Desc = "Time = aliados | Adversário = inimigos | All = todos",
+    Options = {"Time", "Adversário", "All"},
+    CurrentOption = { Config.teamEspMode or "All" },
+    Flag = "teamEspMode",
+    Callback = function(opt)
+        local mode = type(opt) == "table" and opt[1] or opt
+        teamEspMode = mode
+        Config.teamEspMode = mode
+        SaveConfig()
+        if teamEspEnabled then
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= player and p.Character then
+                    updateTeamESP(p, p.Character)
+                end
+            end
+        end
+    end,
+})
+
 MainTab:CreateSection("HITBOX")
 MainTab:CreateToggle({
     Name = "Hitbox da Bola",
@@ -1919,7 +2118,6 @@ MainTab:CreateToggle({
 })
 
 MainTab:CreateSection("Extras")
--- ⭐ V9.1: Força Bola virou BOTÃO FLUTUANTE
 MainTab:CreateToggle({
     Name = "Botão (Força Bola)",
     Desc = "Botão flutuante que ativa a força ao clicar",
@@ -2211,6 +2409,23 @@ RunService.RenderStepped:Connect(function()
     processarAutoGk()
     antiCantisine()
     cameraLock()
+
+    -- Team ESP distance update
+    if teamEspEnabled then
+        local localChar = player.Character
+        local localRoot = localChar and localChar:FindFirstChild("HumanoidRootPart")
+        if localRoot then
+            for p, data in pairs(teamEspObjects) do
+                if data.character.Parent and data.root.Parent and data.label.Parent then
+                    local dist = math.floor((localRoot.Position - data.root.Position).Magnitude)
+                    data.label.Text = string.format("%s | %d", p.Name, dist)
+                else
+                    teamEspObjects[p] = nil
+                end
+            end
+        end
+    end
+
     if walkBoost and player.Character then
         local char = player.Character
         local hum = char:FindFirstChildOfClass("Humanoid")
@@ -2234,7 +2449,7 @@ end)
 -- ========== APLICAR ESTADOS SALVOS ==========
 if Config.botaoFlutuante then task.wait(0.5); criarBotaoFlutuante(); criarSlideFlutuante() end
 if Config.trazerBolaMostrar then task.wait(0.5); criarBotaoTrazerBola() end
-if Config.forcaBolaMostrar then task.wait(0.5); criarBotaoForcaBola() end  -- ⭐ V9.1
+if Config.forcaBolaMostrar then task.wait(0.5); criarBotaoForcaBola() end
 if Config.stopBallMostrar then task.wait(0.5); criarBotaoStopBall() end
 if Config.botaoCamera then task.wait(0.5); criarBotaoCameraFlutuante() end
 if Config.curvasAtivo then task.wait(0.5); criarBotaoCurvas() end
@@ -2242,6 +2457,14 @@ if Config.botaoTeamMostrar then task.wait(0.5); criarBotaoTeam() end
 if Config.autoGkAtivo then task.wait(0.5); criarVisuaisAutoGk() end
 if Config.walkSpeedAtivo then task.wait(1); ativarWalkSpeed(true) end
 if Config.noCooldown then task.wait(2); ativarNoCooldown(true) end
+if Config.teamEspEnabled then
+    task.wait(0.5)
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Character then
+            updateTeamESP(p, p.Character)
+        end
+    end
+end
 
 aplicarFixaButton()
 
@@ -2255,8 +2478,8 @@ atualizarHUDTeclas()
 
 pcall(function()
     game:GetService("StarterGui"):SetCore("SendNotification",{
-        Title = "Blue Lock Rivals v9.1",
-        Text = "Força da Bola agora é Botão Flutuante + Auto GK sem BodyVelocity",
+        Title = "Blue Lock Rivals v8.2",
+        Text = "Team ESP adicionado na seção Previsão",
         Duration = 4
     })
 end)
