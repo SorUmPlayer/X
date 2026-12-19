@@ -1,5 +1,5 @@
 --[[
-    ⚽ Blue Lock Rivals – Airflow UI (v8.2 – Team ESP + Auto GK sem BodyVelocity + Força Bola como Botão)
+    ⚽ Blue Lock Rivals – Airflow UI (V8.2 – + ESP Time)
 ]]
 
 local Players = game:GetService("Players")
@@ -63,7 +63,7 @@ local Config = {
     botaoFlutuante = false, aimbotPersonagem = false, aimbotCamera = false,
     botaoCamera = false, visaoBola = false, advinhaChute = false,
     reachBola = false, mostrarESP = false,
-    forcaBola = false, forcaBolaMostrar = false,  -- ⭐ v8.2: botão Força Bola
+    forcaBola = false, forcaBolaMostrar = false,
     curvasAtivo = false, dribleAtivo = false,
     dribleTolerancia = 0,
     statsToggle = false, fpsModeAtivo = false, fpsModeLevel = 0,
@@ -73,8 +73,8 @@ local Config = {
     antiCantisine = false, cameraLock = false,
     autoGkAtivo = false, gkLargura = 20, gkTamanho = 20, gkPrevisao = 0,
     gkSlide = 4,
-    -- Team ESP (novo v8.2)
-    teamEspEnabled = false, teamEspMode = "All",
+    -- ⭐ V8.2: ESP Time
+    teamEspAtivo = false, teamEspModo = 3,
     buttonPositions = {},
     teclaAimbot = "", teclaTrazerBola = "", teclaControleBola = "",
     teclaStopBall = "", teclaForcaBola = "", teclaCurva = "",
@@ -215,6 +215,201 @@ local function getMyTeam()
     return nil
 end
 
+-- ========== ⭐ V8.2: ESP TIME SYSTEM ==========
+local teamEspEnabled = Config.teamEspAtivo or false
+local teamEspModo = Config.teamEspModo or 3
+if teamEspModo < 1 or teamEspModo > 3 then teamEspModo = 3 end
+
+local TEAM_ESP_COLORS = {
+    Ally  = Color3.fromRGB(0, 255, 100),   -- Verde
+    Enemy = Color3.fromRGB(255, 65, 65),   -- Vermelho
+}
+local TEAM_ESP_HIGHLIGHT = "TeamOutlineESP"
+local TEAM_ESP_BILLBOARD = "TeamTagESP"
+local teamEspObjects = {}
+
+local function getPlayerTeamByPlayer(p)
+    local v = p:FindFirstChild("Values")
+    if v then
+        local t = v:FindFirstChild("Team")
+        if t then return tostring(t.Value) end
+    end
+    return nil
+end
+
+local function clearTeamESP(p, character)
+    teamEspObjects[p] = nil
+    if character then
+        local h = character:FindFirstChild(TEAM_ESP_HIGHLIGHT)
+        if h then h:Destroy() end
+        local head = character:FindFirstChild("Head")
+        local b = head and head:FindFirstChild(TEAM_ESP_BILLBOARD)
+        if b then b:Destroy() end
+    end
+end
+
+local function updateTeamESP(p, character, retry)
+    if p == player then return end
+    if not teamEspEnabled then
+        clearTeamESP(p, character)
+        return
+    end
+    if not character then
+        teamEspObjects[p] = nil
+        return
+    end
+
+    local myTeam = getMyTeam()
+    local pTeam = getPlayerTeamByPlayer(p)
+
+    if not myTeam or not pTeam then
+        if (retry or 0) < 12 then
+            task.delay(0.3, function()
+                if teamEspEnabled and p.Character == character then
+                    updateTeamESP(p, character, (retry or 0) + 1)
+                end
+            end)
+        end
+        return
+    end
+
+    local isAlly = (myTeam == pTeam)
+
+    -- Filtro por modo
+    if teamEspModo == 1 and not isAlly then
+        clearTeamESP(p, character)
+        return
+    end
+    if teamEspModo == 2 and isAlly then
+        clearTeamESP(p, character)
+        return
+    end
+
+    local color = isAlly and TEAM_ESP_COLORS.Ally or TEAM_ESP_COLORS.Enemy
+
+    local head = character:FindFirstChild("Head")
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not head or not root then
+        if (retry or 0) < 12 then
+            task.delay(0.3, function()
+                if teamEspEnabled and p.Character == character then
+                    updateTeamESP(p, character, (retry or 0) + 1)
+                end
+            end)
+        end
+        return
+    end
+
+    -- Highlight (contorno)
+    local highlight = character:FindFirstChild(TEAM_ESP_HIGHLIGHT) or Instance.new("Highlight")
+    highlight.Name = TEAM_ESP_HIGHLIGHT
+    highlight.Adornee = character
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.OutlineColor = color
+    highlight.OutlineTransparency = 0
+    highlight.FillColor = color
+    highlight.FillTransparency = 0.85
+    highlight.Parent = character
+
+    -- Billboard (nome + distância)
+    local billboard = head:FindFirstChild(TEAM_ESP_BILLBOARD)
+    local label
+    if not billboard then
+        billboard = Instance.new("BillboardGui")
+        billboard.Name = TEAM_ESP_BILLBOARD
+        billboard.Adornee = head
+        billboard.Size = UDim2.fromOffset(220, 30)
+        billboard.StudsOffset = Vector3.new(0, 2.5, 0)
+        billboard.AlwaysOnTop = true
+        billboard.MaxDistance = math.huge
+        billboard.Parent = head
+
+        label = Instance.new("TextLabel")
+        label.Name = "InfoLabel"
+        label.Size = UDim2.fromScale(1, 1)
+        label.BackgroundTransparency = 1
+        label.Font = Enum.Font.GothamBold
+        label.TextSize = 14
+        label.Text = p.Name .. " | 0"
+        label.TextColor3 = color
+        label.Parent = billboard
+
+        local stroke = Instance.new("UIStroke")
+        stroke.Thickness = 1.5
+        stroke.Color = Color3.fromRGB(0, 0, 0)
+        stroke.Parent = label
+    else
+        label = billboard:FindFirstChild("InfoLabel")
+    end
+
+    if label then
+        label.TextColor3 = color
+        teamEspObjects[p] = {
+            character = character,
+            root = root,
+            label = label,
+            isAlly = isAlly,
+        }
+    end
+end
+
+local function attachTeamWatcher(p)
+    local v = p:FindFirstChild("Values")
+    if not v then return false end
+    local t = v:FindFirstChild("Team")
+    if not t then
+        v.ChildAdded:Connect(function(c)
+            if c.Name == "Team" then
+                c:GetPropertyChangedSignal("Value"):Connect(function()
+                    if teamEspEnabled and p.Character then
+                        task.spawn(updateTeamESP, p, p.Character)
+                    end
+                end)
+            end
+        end)
+        return true
+    end
+    t:GetPropertyChangedSignal("Value"):Connect(function()
+        if teamEspEnabled and p.Character then
+            task.spawn(updateTeamESP, p, p.Character)
+        end
+    end)
+    return true
+end
+
+local function setupTeamESPPlayer(p)
+    if p == player then return end
+    if p.Character then
+        task.spawn(updateTeamESP, p, p.Character)
+    end
+    p.CharacterAdded:Connect(function(c)
+        task.wait(0.3)
+        updateTeamESP(p, c)
+    end)
+    if not attachTeamWatcher(p) then
+        local conn
+        conn = p.ChildAdded:Connect(function(c)
+            if c.Name == "Values" then
+                task.wait(0.1)
+                if attachTeamWatcher(p) then
+                    conn:Disconnect()
+                end
+            end
+        end)
+    end
+end
+
+for _, p in ipairs(Players:GetPlayers()) do
+    setupTeamESPPlayer(p)
+end
+Players.PlayerAdded:Connect(setupTeamESPPlayer)
+Players.PlayerRemoving:Connect(function(p)
+    clearTeamESP(p, p.Character)
+    teamEspObjects[p] = nil
+end)
+
+-- ========== FIM ESP TIME ==========
+
 local aimbotPersonagem = Config.aimbotPersonagem
 local aimbotCamera = Config.aimbotCamera
 local reachBolaAtivo = Config.reachBola
@@ -275,161 +470,6 @@ local gkUltimoPulo = 0
 local gkCirculoVisual = nil
 local gkTrianguloVisual = nil
 local magnetCooldownUntil = 0
-
--- ===== TEAM ESP (novo v8.2) =====
-local teamEspEnabled = Config.teamEspEnabled
-local teamEspMode = Config.teamEspMode or "All"
-local TEAM_ESP_COLORS = {
-    Ally  = Color3.fromRGB(0, 255, 100),  -- verde (aliado)
-    Enemy = Color3.fromRGB(255, 65, 65),  -- vermelho (inimigo)
-}
-local TEAM_ESP_HIGHLIGHT = "TeamOutlineESP"
-local TEAM_ESP_BILLBOARD = "TeamTagESP"
-local teamEspObjects = {}
-
-local function getTeamOf(p)
-    local v = p:FindFirstChild("Values")
-    if v then
-        local t = v:FindFirstChild("Team")
-        if t then return tostring(t.Value) end
-    end
-    if p.Team then return p.Team.Name end
-    return nil
-end
-
-local function clearTeamESP(p, char)
-    teamEspObjects[p] = nil
-    if char then
-        local h = char:FindFirstChild(TEAM_ESP_HIGHLIGHT)
-        if h then h:Destroy() end
-        local head = char:FindFirstChild("Head")
-        local b = head and head:FindFirstChild(TEAM_ESP_BILLBOARD)
-        if b then b:Destroy() end
-    end
-end
-
-local function clearAllTeamESP()
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= player and p.Character then
-            clearTeamESP(p, p.Character)
-        end
-    end
-    teamEspObjects = {}
-end
-
-local function updateTeamESP(p, char)
-    if not teamEspEnabled or p == player or not char then
-        clearTeamESP(p, char)
-        return
-    end
-    local myTeam = getTeamOf(player)
-    local pTeam = getTeamOf(p)
-    if not myTeam or not pTeam then
-        clearTeamESP(p, char)
-        return
-    end
-    local isAlly = (pTeam == myTeam)
-    local rel = isAlly and "Ally" or "Enemy"
-    local show = false
-    if teamEspMode == "All" then show = true
-    elseif teamEspMode == "Time" then show = isAlly
-    elseif teamEspMode == "Adversário" then show = not isAlly
-    end
-    if not show then
-        clearTeamESP(p, char)
-        return
-    end
-    local color = TEAM_ESP_COLORS[rel]
-    local head = char:FindFirstChild("Head")
-    local root = char:FindFirstChild("HumanoidRootPart")
-    if not head or not root then
-        clearTeamESP(p, char)
-        return
-    end
-
-    -- Highlight (contorno)
-    local highlight = char:FindFirstChild(TEAM_ESP_HIGHLIGHT) or Instance.new("Highlight")
-    highlight.Name = TEAM_ESP_HIGHLIGHT
-    highlight.Adornee = char
-    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    highlight.OutlineColor = color
-    highlight.OutlineTransparency = 0
-    highlight.FillColor = color
-    highlight.FillTransparency = 0.85
-    highlight.Parent = char
-
-    -- Billboard (nome + distância)
-    local billboard = head:FindFirstChild(TEAM_ESP_BILLBOARD)
-    local label
-    if not billboard then
-        billboard = Instance.new("BillboardGui")
-        billboard.Name = TEAM_ESP_BILLBOARD
-        billboard.Adornee = head
-        billboard.Size = UDim2.fromOffset(220, 30)
-        billboard.StudsOffset = Vector3.new(0, 2.5, 0)
-        billboard.AlwaysOnTop = true
-        billboard.MaxDistance = math.huge
-        billboard.Parent = head
-
-        label = Instance.new("TextLabel")
-        label.Name = "InfoLabel"
-        label.Size = UDim2.fromScale(1, 1)
-        label.BackgroundTransparency = 1
-        label.Font = Enum.Font.GothamBold
-        label.TextSize = 14
-        label.Text = p.Name .. " | 0"
-        label.Parent = billboard
-
-        local stroke = Instance.new("UIStroke")
-        stroke.Thickness = 1.5
-        stroke.Color = Color3.fromRGB(0, 0, 0)
-        stroke.Parent = label
-    else
-        label = billboard:FindFirstChild("InfoLabel")
-    end
-
-    if label then
-        label.TextColor3 = color
-        teamEspObjects[p] = {
-            character = char,
-            root = root,
-            label = label,
-        }
-    end
-end
-
-local function setupTeamESPPlayer(p)
-    if p == player then return end
-    if p.Character then task.spawn(updateTeamESP, p, p.Character) end
-    p.CharacterAdded:Connect(function(c)
-        task.wait(0.5)
-        if teamEspEnabled then updateTeamESP(p, c) end
-    end)
-    p:GetPropertyChangedSignal("Team"):Connect(function()
-        if p.Character and teamEspEnabled then updateTeamESP(p, p.Character) end
-    end)
-end
-
-for _, p in ipairs(Players:GetPlayers()) do setupTeamESPPlayer(p) end
-Players.PlayerAdded:Connect(setupTeamESPPlayer)
-Players.PlayerRemoving:Connect(function(p)
-    clearTeamESP(p, p.Character)
-end)
-
--- Atualiza ESP periodicamente (captura troca de time e mudança de modo)
-task.spawn(function()
-    while true do
-        task.wait(0.3)
-        if teamEspEnabled then
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= player and p.Character then
-                    updateTeamESP(p, p.Character)
-                end
-            end
-        end
-    end
-end)
--- ===== FIM TEAM ESP =====
 
 local function shouldAimbotWork()
     if euTenhoBola() then
@@ -1078,7 +1118,6 @@ local function removerBotaoTrazerBola()
     if trazerBolaGUI then trazerBolaGUI:Destroy(); trazerBolaGUI = nil; trazerBolaBtn = nil end
 end
 
--- ⭐ v8.2: BOTÃO FORÇA BOLA
 local function toggleForcaBolaBtn()
     forcaBolaEnabled = not forcaBolaEnabled
     Config.forcaBola = forcaBolaEnabled
@@ -2046,42 +2085,47 @@ MainTab:CreateToggle({
     end,
 })
 
+-- ⭐ V8.2: SEÇÃO PREVISÃO (ESP TIME)
 MainTab:CreateSection("Previsão")
 MainTab:CreateToggle({
     Name = "ESP Time",
-    Desc = "Contorno + nome + distância (aliado verde, inimigo vermelho)",
+    Desc = "Aliado verde | Inimigo vermelho | Nome + distância",
     Flag = "teamEsp",
-    CurrentValue = Config.teamEspEnabled,
+    CurrentValue = Config.teamEspAtivo,
     Callback = function(v)
         teamEspEnabled = v
-        Config.teamEspEnabled = v
+        Config.teamEspAtivo = v
         SaveConfig()
-        if not v then
-            clearAllTeamESP()
+        if v then
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= player and p.Character then
+                    task.spawn(updateTeamESP, p, p.Character)
+                end
+            end
         else
             for _, p in ipairs(Players:GetPlayers()) do
                 if p ~= player and p.Character then
-                    updateTeamESP(p, p.Character)
+                    clearTeamESP(p, p.Character)
                 end
             end
+            teamEspObjects = {}
         end
     end,
 })
-MainTab:CreateDropdown({
+MainTab:CreateSlider({
     Name = "Modo ESP",
-    Desc = "Time = aliados | Adversário = inimigos | All = todos",
-    Options = {"Time", "Adversário", "All"},
-    CurrentOption = { Config.teamEspMode or "All" },
-    Flag = "teamEspMode",
-    Callback = function(opt)
-        local mode = type(opt) == "table" and opt[1] or opt
-        teamEspMode = mode
-        Config.teamEspMode = mode
+    Desc = "1=Aliado | 2=Inimigo | 3=Todos",
+    Range = { 1, 3 },
+    Increment = 1,
+    CurrentValue = Config.teamEspModo or 3,
+    Callback = function(v)
+        teamEspModo = v
+        Config.teamEspModo = v
         SaveConfig()
         if teamEspEnabled then
             for _, p in ipairs(Players:GetPlayers()) do
                 if p ~= player and p.Character then
-                    updateTeamESP(p, p.Character)
+                    task.spawn(updateTeamESP, p, p.Character)
                 end
             end
         end
@@ -2410,13 +2454,15 @@ RunService.RenderStepped:Connect(function()
     antiCantisine()
     cameraLock()
 
-    -- Team ESP distance update
-    if teamEspEnabled then
+    -- ⭐ V8.2: Atualizar distância do ESP Time
+    if teamEspEnabled and next(teamEspObjects) then
         local localChar = player.Character
         local localRoot = localChar and localChar:FindFirstChild("HumanoidRootPart")
         if localRoot then
             for p, data in pairs(teamEspObjects) do
-                if data.character.Parent and data.root.Parent and data.label.Parent then
+                if data.character and data.character.Parent
+                    and data.root and data.root.Parent
+                    and data.label and data.label.Parent then
                     local dist = math.floor((localRoot.Position - data.root.Position).Magnitude)
                     data.label.Text = string.format("%s | %d", p.Name, dist)
                 else
@@ -2457,11 +2503,14 @@ if Config.botaoTeamMostrar then task.wait(0.5); criarBotaoTeam() end
 if Config.autoGkAtivo then task.wait(0.5); criarVisuaisAutoGk() end
 if Config.walkSpeedAtivo then task.wait(1); ativarWalkSpeed(true) end
 if Config.noCooldown then task.wait(2); ativarNoCooldown(true) end
-if Config.teamEspEnabled then
+
+-- ⭐ V8.2: Restaurar ESP Time
+if Config.teamEspAtivo then
+    teamEspEnabled = true
     task.wait(0.5)
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= player and p.Character then
-            updateTeamESP(p, p.Character)
+            task.spawn(updateTeamESP, p, p.Character)
         end
     end
 end
@@ -2479,7 +2528,7 @@ atualizarHUDTeclas()
 pcall(function()
     game:GetService("StarterGui"):SetCore("SendNotification",{
         Title = "Blue Lock Rivals v8.2",
-        Text = "Team ESP adicionado na seção Previsão",
+        Text = "Adicionado ESP Time (Aliado verde / Inimigo vermelho)",
         Duration = 4
     })
 end)
