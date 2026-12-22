@@ -1,6 +1,5 @@
 --[[
-    ⚽ Blue Lock Rivals – Airflow UI (v9.2)
-    Auto Gol sem TP — bola voa pro gol via física balística
+    ⚽ Blue Lock Rivals – Airflow UI 
 ]]
 
 local Players = game:GetService("Players")
@@ -23,9 +22,9 @@ local function loadAirflowUI()
         local patched = source
         pcall(function()
             patched = patched:gsub("Bem%-Vindo SorHub Universal EsportV7", "Blue Lock Rivals")
-            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v9.2")
+            patched = patched:gsub("SorHub Universal EsportV7", "Blue Lock Rivals v9.1")
             patched = patched:gsub("SorHub Universal Esport", "Blue Lock Rivals")
-            patched = patched:gsub("EsportV7", "v9.2")
+            patched = patched:gsub("EsportV7", "v9.1")
         end)
         if patched ~= source then
             local fn = loadstring(patched)
@@ -64,26 +63,20 @@ local Config = {
     botaoFlutuante = false, aimbotPersonagem = false, aimbotCamera = false,
     botaoCamera = false, visaoBola = false, advinhaChute = false,
     reachBola = false, mostrarESP = false,
-    forcaBola = false, forcaBolaMostrar = false,
+    forcaBola = false, forcaBolaMostrar = false,  -- ⭐ V9.1: botão Força Bola
     curvasAtivo = false, dribleAtivo = false,
     dribleTolerancia = 0,
     statsToggle = false, fpsModeAtivo = false, fpsModeLevel = 0,
     pingMenos = false, walkSpeedAtivo = false, walkSpeedValue = 70,
     noCooldown = false, controleBolaVelocidade = 65, autoGolTeam = "Home",
-    stopBallMostrar = false, trazerBolaMostrar = false,
+    stopBallMostrar = false, trazerBolaMostrar = false, autoGolToggle = false,
     antiCantisine = false, cameraLock = false,
     autoGkAtivo = false, gkLargura = 20, gkTamanho = 20, gkPrevisao = 0,
     gkSlide = 4,
-    -- ⭐ V9.2: Auto Gol (sem TP)
-    autoGolAtivo = false,
-    autoGolRandom = false,
-    autoGolVelocidade = 90,
-    autoGolAltura = 0,
-    autoGolLargura = 0,
     buttonPositions = {},
     teclaAimbot = "", teclaTrazerBola = "", teclaControleBola = "",
     teclaStopBall = "", teclaForcaBola = "", teclaCurva = "",
-    mostrarHUDTeclas = false, fixaButton = false,
+    mostrarHUDTeclas = false, botaoTeamMostrar = false, fixaButton = false,
 }
 local savedConfig = LoadConfig()
 for k, v in pairs(savedConfig) do Config[k] = v end
@@ -259,16 +252,13 @@ local stopBallAtivo = false
 local stopBallGUI, stopBallBtn = nil, nil
 local trazerBolaAtivo = false
 local trazerBolaGUI, trazerBolaBtn = nil, nil
-local forcaBolaGUI, forcaBolaBtn = nil, nil
--- ⭐ V9.2: Auto Gol (sem TP) — novas vars
+local forcaBolaGUI, forcaBolaBtn = nil, nil  -- ⭐ V9.1
 local autoGolTeam = Config.autoGolTeam or "Home"
-local autoGolAtivo = Config.autoGolAtivo
-local autoGolRandom = Config.autoGolRandom
-local autoGolVelocidade = Config.autoGolVelocidade
-local autoGolAltura = Config.autoGolAltura
-local autoGolLargura = Config.autoGolLargura
+local autoGolToggle = Config.autoGolToggle
+local autoGolRunning = false
+local autoGolLastRun = 0
+local autoGolCooldown = 3
 local autoGolTeamGUI, autoGolTeamBtn = nil, nil
-local autoGolGolGUI, autoGolGolBtn = nil, nil
 local antiCantisineAtivo = Config.antiCantisine
 local cameraLockAtivo = Config.cameraLock
 
@@ -453,61 +443,74 @@ local function desativarStopBall()
     end
 end
 
--- ⭐ V9.2: shootBallToGoal — chuta bola pro gol via física balística (sem TP)
-local function shootBallToGoal()
-    local ballPart = getBallPart()
-    if not ballPart then return end
+local function executarAutoGol()
+    if autoGolRunning then return end
+    autoGolRunning = true
+    task.spawn(function()
+        local char = player.Character
+        if not char then autoGolRunning = false; return end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if not hrp then autoGolRunning = false; return end
+        local posOriginal = hrp.Position
+        if not euTenhoBola() then
+            local ballPart = getBallPart()
+            if ballPart then
+                hrp.CFrame = CFrame.new(ballPart.Position + Vector3.new(0, 3, 0))
+                task.wait(0.3)
+                if firetouchinterest then
+                    for _ = 1, 12 do
+                        firetouchinterest(hrp, ballPart, 0)
+                        task.wait(0.02)
+                        firetouchinterest(hrp, ballPart, 1)
+                    end
+                end
+                task.wait(0.4)
+            end
+        end
+        if not euTenhoBola() then
+            autoGolRunning = false
+            hrp.CFrame = CFrame.new(posOriginal)
+            return
+        end
+        local posGol = autoGolTeam == "Home" and Vector3.new(-234, 11, -47) or Vector3.new(311, 11, -50)
+        hrp.CFrame = CFrame.new(posGol)
+        task.wait(0.2)
+        for _ = 1, 3 do
+            local args = { [1] = 110, [4] = posGol }
+            local pk = ReplicatedStorage:FindFirstChild("Packages")
+            if pk then
+                local knit = pk:FindFirstChild("Knit")
+                if knit then
+                    local sv = knit:FindFirstChild("Services")
+                    if sv then
+                        local bs = sv:FindFirstChild("BallService")
+                        if bs then
+                            local re = bs:FindFirstChild("RE")
+                            if re then
+                                local shoot = re:FindFirstChild("Shoot")
+                                if shoot then
+                                    pcall(function() shoot:FireServer(unpack(args)) end)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            task.wait(0.1)
+        end
+        task.wait(0.3)
+        hrp.CFrame = CFrame.new(posOriginal)
+        autoGolRunning = false
+    end)
+end
 
-    local goalPos = autoGolTeam == "Home" and Vector3.new(-234, 11, -47) or Vector3.new(311, 11, -50)
-    local ballPos = ballPart.Position
-
-    local rel = goalPos - ballPos
-    local horizontal = Vector3.new(rel.X, 0, rel.Z)
-    if horizontal.Magnitude < 0.5 then return end
-    local dir = horizontal.Unit
-    local perp = Vector3.new(-dir.Z, 0, dir.X)
-
-    local offsetX, offsetY
-    if autoGolRandom then
-        offsetX = math.random(-10, 10)
-        offsetY = math.random(0, 5)
-    else
-        offsetX = autoGolLargura
-        offsetY = autoGolAltura
-    end
-
-    local target = goalPos + perp * offsetX + Vector3.new(0, offsetY, 0)
-
-    local speed = math.clamp(autoGolVelocidade, 10, 500)
-    local g = workspace.Gravity
-    if g <= 0 then g = 196.2 end
-
-    local relT = target - ballPos
-    local dx = Vector3.new(relT.X, 0, relT.Z).Magnitude
-    local dy = relT.Y
-
-    if dx < 0.5 then
-        ballPart.AssemblyLinearVelocity = Vector3.new(0, 5, 0)
-        return
-    end
-
-    local v = speed
-    local v2 = v * v
-    local disc = v2 * v2 - g * (g * dx * dx + 2 * dy * v2)
-
-    local angle
-    if disc < 0 then
-        angle = math.rad(45)
-    else
-        angle = math.atan((v2 - math.sqrt(disc)) / (g * dx))
-    end
-
-    local horizDir = Vector3.new(relT.X, 0, relT.Z).Unit
-    local vh = v * math.cos(angle)
-    local vv = v * math.sin(angle)
-
-    ballPart.AssemblyLinearVelocity = horizDir * vh + Vector3.new(0, vv, 0)
-    ballPart.AssemblyAngularVelocity = Vector3.zero
+local function checkAutoGol()
+    if not autoGolToggle then return end
+    if autoGolRunning then return end
+    if tick() - autoGolLastRun < autoGolCooldown then return end
+    if not euTenhoBola() then return end
+    autoGolLastRun = tick()
+    executarAutoGol()
 end
 
 local function setupDrible()
@@ -967,7 +970,6 @@ local function removerBotaoForcaBola()
     if forcaBolaGUI then forcaBolaGUI:Destroy(); forcaBolaGUI = nil; forcaBolaBtn = nil end
 end
 
--- ⭐ V9.2: BOTÕES AUTO GOL (Time + GOL!)
 local function atualizarBotaoTeam()
     if not autoGolTeamBtn then return end
     if autoGolTeam == "Home" then
@@ -1011,46 +1013,6 @@ end
 
 local function removerBotaoTeam()
     if autoGolTeamGUI then autoGolTeamGUI:Destroy(); autoGolTeamGUI = nil; autoGolTeamBtn = nil end
-end
-
-local function criarBotaoGol()
-    if autoGolGolGUI then return end
-    autoGolGolGUI = Instance.new("ScreenGui")
-    autoGolGolGUI.Name = "AutoGolGolGui"
-    autoGolGolGUI.ResetOnSpawn = false
-    autoGolGolGUI.Parent = CoreGui
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 160, 0, 45)
-    btn.Position = UDim2.new(0.5, 90, 0.30, 0)
-    btn.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
-    btn.Text = "GOL! ⚽"
-    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 16
-    btn.Active = true
-    btn.Draggable = true
-    btn.Parent = autoGolGolGUI
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = btn
-    btn.MouseButton1Click:Connect(shootBallToGoal)
-    autoGolGolBtn = btn
-    registrarBotao(btn, "AutoGolGol")
-end
-
-local function removerBotaoGol()
-    if autoGolGolGUI then autoGolGolGUI:Destroy(); autoGolGolGUI = nil; autoGolGolBtn = nil end
-end
-
-local function setAutoGolAtivo(estado)
-    autoGolAtivo = estado
-    Config.autoGolAtivo = estado
-    SaveConfig()
-    if estado then
-        criarBotaoTeam()
-        criarBotaoGol()
-    else
-        removerBotaoTeam()
-        removerBotaoGol()
-    end
 end
 
 local function atualizarBotaoCurvas()
@@ -1644,7 +1606,6 @@ end
 
 local function cameraLock()
     if not cameraLockAtivo then return end
-    if isControlActive then return end
     local char = player.Character
     if not char then return end
     local humanoid = char:FindFirstChildOfClass("Humanoid")
@@ -1689,13 +1650,11 @@ player.CharacterAdded:Connect(function(char)
             criarBotaoFlutuante(); criarSlideFlutuante()
         end
         if Config.trazerBolaMostrar and not trazerBolaGUI then criarBotaoTrazerBola() end
-        if Config.forcaBolaMostrar and not forcaBolaGUI then criarBotaoForcaBola() end
+        if Config.forcaBolaMostrar and not forcaBolaGUI then criarBotaoForcaBola() end  -- ⭐ V9.1
         if Config.stopBallMostrar and not stopBallGUI then criarBotaoStopBall() end
         if Config.botaoCamera and not cameraScreenGui then criarBotaoCameraFlutuante() end
         if Config.curvasAtivo and not curvasBotaoGUI then criarBotaoCurvas() end
-        -- ⭐ V9.2: Auto Gol (novo)
-        if Config.autoGolAtivo and not autoGolTeamGUI then criarBotaoTeam() end
-        if Config.autoGolAtivo and not autoGolGolGUI then criarBotaoGol() end
+        if Config.botaoTeamMostrar and not autoGolTeamGUI then criarBotaoTeam() end
         if autoGkAtivo then criarVisuaisAutoGk() end
     end)
 end)
@@ -1777,7 +1736,7 @@ local function teclaControleBolaCallback()
     end
 end
 local function teclaStopBallCallback() toggleStopBallBtn() end
-local function teclaForcaBolaCallback() toggleForcaBolaBtn() end
+local function teclaForcaBolaCallback() toggleForcaBolaBtn() end  -- ⭐ V9.1: botão
 local function teclaCurvaCallback()
     curvasEnabled = not curvasEnabled
     Config.curvasAtivo = curvasEnabled
@@ -1816,7 +1775,7 @@ end
 -- ========== UI – AIRFLOW ==========
 local Window = Airflow:CreateWindow({
     Name = "Blue Lock Rivals",
-    LoadingSubtitle = "v9.2",
+    LoadingSubtitle = "v9.1",
     Icon = "wind",
     Theme = "Midnight",
     ToggleUIKeybind = "RightShift",
@@ -1960,6 +1919,7 @@ MainTab:CreateToggle({
 })
 
 MainTab:CreateSection("Extras")
+-- ⭐ V9.1: Força Bola virou BOTÃO FLUTUANTE
 MainTab:CreateToggle({
     Name = "Botão (Força Bola)",
     Desc = "Botão flutuante que ativa a força ao clicar",
@@ -1989,6 +1949,23 @@ MainTab:CreateButton({
                 task.wait()
             end
         end)
+    end,
+})
+MainTab:CreateToggle({
+    Name = "Auto Gol",
+    Desc = "Pega a bola, faz o gol e volta (3s cd)",
+    Flag = "autoGol",
+    CurrentValue = Config.autoGolToggle,
+    Callback = function(v) autoGolToggle = v; Config.autoGolToggle = v; SaveConfig() end,
+})
+MainTab:CreateToggle({
+    Name = "Botão (Time)",
+    Desc = "Alterna Home/Away",
+    Flag = "botaoTime",
+    CurrentValue = Config.botaoTeamMostrar,
+    Callback = function(v)
+        Config.botaoTeamMostrar = v; SaveConfig()
+        if v then criarBotaoTeam() else removerBotaoTeam() end
     end,
 })
 MainTab:CreateToggle({
@@ -2212,71 +2189,6 @@ PerfTab:CreateToggle({
     end,
 })
 
--- ⭐ V9.2: NOVA TAB — Auto Gol (sem TP)
-local AutoGolTab = Window:CreateTab({ Name = "Auto Gol", Desc = "Chuta a bola pro gol sem TP", Icon = "target" })
-
-AutoGolTab:CreateSection("Auto Gol")
-
-AutoGolTab:CreateToggle({
-    Name = "Auto Gol",
-    Desc = "Mostra botões 'Time' e 'GOL!' na tela",
-    Flag = "autoGolAtivo",
-    CurrentValue = Config.autoGolAtivo,
-    Callback = function(v) setAutoGolAtivo(v) end,
-})
-
-AutoGolTab:CreateInput({
-    Name = "Velocidade do Chute",
-    Desc = "Padrão 90 | Recomendado: 90-300",
-    PlaceholderText = "90",
-    CurrentValue = tostring(Config.autoGolVelocidade),
-    Callback = function(txt)
-        local v = tonumber(txt)
-        if v then
-            v = math.clamp(v, 10, 500)
-            autoGolVelocidade = v
-            Config.autoGolVelocidade = v
-            SaveConfig()
-        end
-    end,
-})
-
-AutoGolTab:CreateToggle({
-    Name = "Modo Aleatório",
-    Desc = "Canto aleatório (±10 lateral, 0-5 altura) — imprevisível",
-    Flag = "autoGolRandom",
-    CurrentValue = Config.autoGolRandom,
-    Callback = function(v)
-        autoGolRandom = v
-        Config.autoGolRandom = v
-        SaveConfig()
-    end,
-})
-
-AutoGolTab:CreateSlider({
-    Name = "Altura do Chute",
-    Desc = "0-5 | Só funciona com Modo Aleatório OFF",
-    Range = { 0, 5 }, Increment = 0.5,
-    CurrentValue = Config.autoGolAltura,
-    Callback = function(v)
-        autoGolAltura = v
-        Config.autoGolAltura = v
-        SaveConfig()
-    end,
-})
-
-AutoGolTab:CreateSlider({
-    Name = "Largura do Chute",
-    Desc = "0-5 | Só funciona com Modo Aleatório OFF",
-    Range = { 0, 5 }, Increment = 0.5,
-    CurrentValue = Config.autoGolLargura,
-    Callback = function(v)
-        autoGolLargura = v
-        Config.autoGolLargura = v
-        SaveConfig()
-    end,
-})
-
 -- ========== LOOP PRINCIPAL ==========
 RunService.Heartbeat:Connect(function()
     aplicarReachBola()
@@ -2291,6 +2203,7 @@ RunService.Heartbeat:Connect(function()
     aplicarTrazerBola()
     aplicarStopBall()
     atualizarControleBola()
+    checkAutoGol()
     atualizarVisuaisAutoGk()
 end)
 
@@ -2321,11 +2234,11 @@ end)
 -- ========== APLICAR ESTADOS SALVOS ==========
 if Config.botaoFlutuante then task.wait(0.5); criarBotaoFlutuante(); criarSlideFlutuante() end
 if Config.trazerBolaMostrar then task.wait(0.5); criarBotaoTrazerBola() end
-if Config.forcaBolaMostrar then task.wait(0.5); criarBotaoForcaBola() end
+if Config.forcaBolaMostrar then task.wait(0.5); criarBotaoForcaBola() end  -- ⭐ V9.1
 if Config.stopBallMostrar then task.wait(0.5); criarBotaoStopBall() end
 if Config.botaoCamera then task.wait(0.5); criarBotaoCameraFlutuante() end
 if Config.curvasAtivo then task.wait(0.5); criarBotaoCurvas() end
-if Config.autoGolAtivo then task.wait(0.5); criarBotaoTeam(); criarBotaoGol() end
+if Config.botaoTeamMostrar then task.wait(0.5); criarBotaoTeam() end
 if Config.autoGkAtivo then task.wait(0.5); criarVisuaisAutoGk() end
 if Config.walkSpeedAtivo then task.wait(1); ativarWalkSpeed(true) end
 if Config.noCooldown then task.wait(2); ativarNoCooldown(true) end
@@ -2342,8 +2255,8 @@ atualizarHUDTeclas()
 
 pcall(function()
     game:GetService("StarterGui"):SetCore("SendNotification",{
-        Title = "Blue Lock Rivals v9.2",
-        Text = "Auto Gol sem TP! Nova tab 'Auto Gol' com botões Time + GOL!",
+        Title = "Blue Lock Rivals v9.1",
+        Text = "Força da Bola agora é Botão Flutuante + Auto GK sem BodyVelocity",
         Duration = 4
     })
 end)
