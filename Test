@@ -1,14 +1,14 @@
 -- =============================================
--- SCRIPT KILL BOSS (DIMENSÃO 23) - CORRIGIDO
+-- SCRIPT KILL BOSS (DIMENSÃO 23) - COMPLETO
 -- =============================================
-local players = game:GetService("Players")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 local StarterGui = game:GetService("StarterGui")
 local Workspace = game:GetService("Workspace")
 
-local LocalPlayer = players.LocalPlayer
+local LocalPlayer = Players.LocalPlayer
 
 -- =============================================
 -- CONFIGURAÇÕES PERSISTENTES
@@ -16,269 +16,339 @@ local LocalPlayer = players.LocalPlayer
 local CONFIG_FILE = "SorOminiX_KillBoss_Config.json"
 
 local function LoadConfig()
-    if not isfile then return {} end
-    if isfile(CONFIG_FILE) then
-        local ok, data = pcall(function()
-            return HttpService:JSONDecode(readfile(CONFIG_FILE))
-        end)
-        if ok and type(data) == "table" then
-            return data
-        end
-    end
-    return {}
+	if not isfile then return {} end
+	if isfile(CONFIG_FILE) then
+		local ok, data = pcall(function()
+			return HttpService:JSONDecode(readfile(CONFIG_FILE))
+		end)
+		if ok and type(data) == "table" then
+			return data
+		end
+	end
+	return {}
 end
 
 local function SaveConfigToFile(configTable)
-    if not writefile then return end
-    local ok, json = pcall(function()
-        return HttpService:JSONEncode(configTable)
-    end)
-    if ok then
-        pcall(function() writefile(CONFIG_FILE, json) end)
-    end
+	if not writefile then return end
+	local ok, json = pcall(function()
+		return HttpService:JSONEncode(configTable)
+	end)
+	if ok then
+		pcall(function() writefile(CONFIG_FILE, json) end)
+	end
 end
 
 local Config = {
-    Distancia = 2,
-    Multiplicador = 1,
-    Bivalvan = false,
-    Galapagus = false,
-    Pandor = false,
-    Andreas = false,
-    Raad = false,
-    ModoTiro = true,
-    Posicao = "Cima",
-    DebugRemotes = false,
+	Distancia = 2,
+	Multiplicador = 1,
+	Bivalvan = false,
+	Galapagus = false,
+	Pandor = false,
+	Andreas = false,
+	Raad = false,
+	ModoTiro = true,
+	Posicao = "Cima",
+	DebugRemotes = false,
+	AutoScan = true,
+	TPMode = "Pivot", -- "Pivot" | "CFrame" | "Render"
 }
 
 for k, v in pairs(LoadConfig()) do
-    Config[k] = v
+	if Config[k] ~= nil then
+		Config[k] = v
+	end
 end
 
 local function SaveConfig()
-    SaveConfigToFile(Config)
+	SaveConfigToFile(Config)
 end
 
 -- =============================================
 -- SISTEMA DE COMBATE (AUTO-DISCOVERY + FALLBACK)
 -- =============================================
-local RemotesRoot = ReplicatedStorage:FindFirstChild("AliensPowerRemotes")
-
-local function findRemoteByNames(root, names)
-    if not root then return nil end
-    for _, name in ipairs(names) do
-        local direct = root:FindFirstChild(name, true)
-        if direct and (direct:IsA("RemoteFunction") or direct:IsA("RemoteEvent")) then
-            return direct
-        end
-    end
-    return nil
-end
-
 local CombatRemotes = {
-    Laser = nil,
-    GunArm = nil,
-    ArmFire = nil,
-    Armature = nil,
-    Sonic = nil,
+	Laser = nil,
+	GunArm = nil,
+	ArmFire = nil,
+	Armature = nil,
+	Sonic = nil,
 }
 
+local function findRemoteByNames(root, names)
+	if not root then return nil end
+	for _, name in ipairs(names) do
+		local found = root:FindFirstChild(name, true)
+		if found and (found:IsA("RemoteFunction") or found:IsA("RemoteEvent")) then
+			return found
+		end
+	end
+	return nil
+end
+
 local function RefreshRemotes()
-    RemotesRoot = ReplicatedStorage:FindFirstChild("AliensPowerRemotes")
-    if not RemotesRoot then
-        warn("[Kill Boss] AliensPowerRemotes não encontrado em ReplicatedStorage.")
-        return
-    end
+	local remotesRoot = ReplicatedStorage:FindFirstChild("AliensPowerRemotes")
+	if not remotesRoot then
+		if Config.DebugRemotes then
+			warn("[Kill Boss] AliensPowerRemotes não encontrado em ReplicatedStorage.")
+		end
+		return
+	end
 
-    local upgradeFolder = RemotesRoot:FindFirstChild("upgrade")
-    CombatRemotes.Laser = findRemoteByNames(upgradeFolder or RemotesRoot, { "Laser" })
-    CombatRemotes.GunArm = findRemoteByNames(upgradeFolder or RemotesRoot, { "GunArm" })
-    CombatRemotes.ArmFire = findRemoteByNames(upgradeFolder or RemotesRoot, { "ArmFire" })
-    CombatRemotes.Armature = findRemoteByNames(upgradeFolder or RemotesRoot, { "Armature" })
+	local upgradeFolder = remotesRoot:FindFirstChild("upgrade")
+	CombatRemotes.Laser = findRemoteByNames(upgradeFolder or remotesRoot, { "Laser" })
+	CombatRemotes.GunArm = findRemoteByNames(upgradeFolder or remotesRoot, { "GunArm" })
+	CombatRemotes.ArmFire = findRemoteByNames(upgradeFolder or remotesRoot, { "ArmFire" })
+	CombatRemotes.Armature = findRemoteByNames(upgradeFolder or remotesRoot, { "Armature" })
 
-    local echoFolder = RemotesRoot:FindFirstChild("uechoecho")
-    CombatRemotes.Sonic = findRemoteByNames(echoFolder or RemotesRoot, { "Sonic_Shard", "SonicShard" })
+	local echoFolder = remotesRoot:FindFirstChild("uechoecho")
+	CombatRemotes.Sonic = findRemoteByNames(echoFolder or remotesRoot, { "Sonic_Shard", "SonicShard" })
 
-    if Config.DebugRemotes then
-        for k, v in pairs(CombatRemotes) do
-            print(string.format("[Kill Boss][Remotes] %s = %s", k, v and v:GetFullName() or "NIL"))
-        end
-    end
+	if Config.DebugRemotes then
+		for k, v in pairs(CombatRemotes) do
+			print(string.format("[Kill Boss][Remotes] %s = %s", k, v and v:GetFullName() or "NIL"))
+		end
+	end
 end
 
 RefreshRemotes()
 
 local function invokeOrFire(remote, ...)
-    if not remote then return false end
-    local args = { ... }
-    local ok, err = pcall(function()
-        if remote:IsA("RemoteFunction") then
-            remote:InvokeServer(table.unpack(args))
-        elseif remote:IsA("RemoteEvent") then
-            remote:FireServer(table.unpack(args))
-        end
-    end)
-    if not ok and Config.DebugRemotes then
-        warn("[Kill Boss] Falha ao chamar " .. remote.Name .. ": " .. tostring(err))
-    end
-    return ok
+	if not remote then return false end
+	local args = { ... }
+	local ok, err = pcall(function()
+		if remote:IsA("RemoteFunction") then
+			remote:InvokeServer(table.unpack(args))
+		elseif remote:IsA("RemoteEvent") then
+			remote:FireServer(table.unpack(args))
+		end
+	end)
+	if not ok and Config.DebugRemotes then
+		warn("[Kill Boss] Falha em " .. remote.Name .. ": " .. tostring(err))
+	end
+	return ok
 end
 
 local function getLocalCharacter()
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    return char, root
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	return char, root
 end
 
-local function LaserAttack()
-    invokeOrFire(CombatRemotes.Laser)
-end
-
-local function GunArm()
-    invokeOrFire(CombatRemotes.GunArm)
-end
-
-local function Armature()
-    invokeOrFire(CombatRemotes.Armature)
-end
+local function LaserAttack() invokeOrFire(CombatRemotes.Laser) end
+local function GunArm() invokeOrFire(CombatRemotes.GunArm) end
+local function Armature() invokeOrFire(CombatRemotes.Armature) end
 
 local function ArmFire(targetRoot)
-    local _, root = getLocalCharacter()
-    if not root then return end
-    local pos = targetRoot and targetRoot.Position or (root.Position + Vector3.new(0, -100, 0))
-    invokeOrFire(CombatRemotes.ArmFire, pos)
+	local _, root = getLocalCharacter()
+	if not root then return end
+	local pos = targetRoot and targetRoot.Position or (root.Position + Vector3.new(0, -100, 0))
+	invokeOrFire(CombatRemotes.ArmFire, pos)
 end
 
 local function SonicAttack(targetRoot)
-    if not CombatRemotes.Sonic or not targetRoot then return false end
-    return invokeOrFire(CombatRemotes.Sonic, targetRoot.Position, 26.567533493042)
+	if not CombatRemotes.Sonic or not targetRoot then return false end
+	return invokeOrFire(CombatRemotes.Sonic, targetRoot.Position, 26.567533493042)
 end
 
 -- =============================================
 -- LÓGICA DE ALVO E TELEPORTE
 -- =============================================
-local function getBossPart(bossName, partName)
-    local enemys = Workspace:FindFirstChild("Enemys")
-    if not enemys then return nil end
-
-    local bossFolder = enemys:FindFirstChild(bossName)
-    if not bossFolder then return nil end
-
-    local char = bossFolder:FindFirstChild("Character")
-    if not char then return nil end
-
-    local part = char:FindFirstChild(partName)
-    if part and part:IsA("BasePart") then return part end
-
-    local fallback = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso")
-    if fallback and fallback:IsA("BasePart") then return fallback end
-
-    for _, child in ipairs(char:GetChildren()) do
-        if child:IsA("BasePart") then
-            return child
-        end
-    end
-    return nil
-end
-
 local BossMap = {
-    { key = "Bivalvan",  name = "Bivalvan" },
-    { key = "Galapagus", name = "Galapagus" },
-    { key = "Pandor",    name = "P'Andor" },
-    { key = "Andreas",   name = "Andreas" },
-    { key = "Raad",      name = "Ra'ad" },
+	{ key = "Bivalvan",  name = "Bivalvan" },
+	{ key = "Galapagus", name = "Galapagus" },
+	{ key = "Pandor",    name = "P'Andor" },
+	{ key = "Andreas",   name = "Andreas" },
+	{ key = "Raad",      name = "Ra'ad" },
 }
 
 local function hasAnyBossEnabled()
-    for _, entry in ipairs(BossMap) do
-        if Config[entry.key] then return true end
-    end
-    return false
+	for _, entry in ipairs(BossMap) do
+		if Config[entry.key] then return true end
+	end
+	return false
 end
 
-local function getActiveBossTarget()
-    for _, entry in ipairs(BossMap) do
-        if Config[entry.key] then
-            local part = getBossPart(entry.name, "Ominitrix_Symbol")
-            if part then return part end
-        end
-    end
-    return nil
+local function findEnemiesFolder()
+	return Workspace:FindFirstChild("Enemys")
+		or Workspace:FindFirstChild("Enemies")
+		or Workspace:FindFirstChild("Bosses")
+end
+
+local function getBossPart(bossName, partName, debugLog)
+	local enemys = findEnemiesFolder()
+	if not enemys then
+		if debugLog then warn("[TP Debug] Pasta de inimigos não encontrada no Workspace.") end
+		return nil
+	end
+
+	local bossFolder = enemys:FindFirstChild(bossName)
+		or enemys:FindFirstChild(bossName:gsub("'", ""))
+	if not bossFolder then
+		if debugLog then warn("[TP Debug] Boss não encontrado: " .. tostring(bossName)) end
+		return nil
+	end
+
+	local char = bossFolder:FindFirstChild("Character") or bossFolder
+	local part = char:FindFirstChild(partName, true)
+	if part and part:IsA("BasePart") then
+		return part
+	end
+
+	if char:IsA("Model") and char.PrimaryPart then
+		return char.PrimaryPart
+	end
+
+	local fallback = char:FindFirstChild("HumanoidRootPart", true)
+		or char:FindFirstChild("Torso", true)
+		or char:FindFirstChild("UpperTorso", true)
+		or char:FindFirstChildWhichIsA("BasePart", true)
+
+	if debugLog and not fallback then
+		warn("[TP Debug] Nenhuma BasePart encontrada em " .. bossFolder:GetFullName())
+	end
+	return fallback
+end
+
+local function getActiveBossTarget(debugLog)
+	for _, entry in ipairs(BossMap) do
+		if Config[entry.key] then
+			local part = getBossPart(entry.name, "Ominitrix_Symbol", debugLog)
+			if part then return part end
+		end
+	end
+	return nil
+end
+
+local function teleportToTarget(targetPart)
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not root or not targetPart then return false end
+
+	local dist = tonumber(Config.Distancia) or 2
+	local offset = Vector3.new(0, dist, 0)
+	if Config.Posicao == "Baixo" then
+		offset = Vector3.new(0, -dist, 0)
+	elseif Config.Posicao == "Atrás" then
+		offset = Vector3.new(0, 0, -dist)
+	end
+
+	local destCFrame = targetPart.CFrame * CFrame.new(offset)
+
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		if hum.Sit then hum.Sit = false end
+		if hum.PlatformStand then hum.PlatformStand = false end
+	end
+
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+
+	if Config.TPMode == "CFrame" then
+		root.CFrame = destCFrame
+	elseif Config.TPMode == "Render" then
+		if char.PrimaryPart then
+			char:PivotTo(destCFrame)
+		else
+			root.CFrame = destCFrame
+		end
+	else
+		if char:IsA("Model") and char.PrimaryPart then
+			char:PivotTo(destCFrame)
+		else
+			root.CFrame = destCFrame
+		end
+	end
+	return true
 end
 
 -- =============================================
--- LOOP KILL BOSS (TELEPORTE + ATAQUE SEPARADOS)
+-- LOOP PRINCIPAL (TP + COMBATE)
 -- =============================================
-local killBossRunning = false
-local tpConnection = nil
+local loopToken = 0
+local loopActive = false
+local tpConn = nil
 local lastRemoteRefresh = 0
+local lastTpDebug = 0
 
 local function stopKillBossLoop()
-    killBossRunning = false
-    if tpConnection then
-        tpConnection:Disconnect()
-        tpConnection = nil
-    end
+	loopToken += 1
+	loopActive = false
+	if tpConn then
+		tpConn:Disconnect()
+		tpConn = nil
+	end
 end
 
 local function startKillBossLoop()
-    if killBossRunning then return end
-    killBossRunning = true
+	stopKillBossLoop()
+	if not hasAnyBossEnabled() then return end
 
-    tpConnection = RunService.Heartbeat:Connect(function()
-        if not hasAnyBossEnabled() then
-            stopKillBossLoop()
-            return
-        end
+	loopToken += 1
+	local myToken = loopToken
+	loopActive = true
 
-        local targetPart = getActiveBossTarget()
-        local _, myRoot = getLocalCharacter()
-        if not targetPart or not myRoot then return end
+	local function onTick()
+		if myToken ~= loopToken or not hasAnyBossEnabled() then
+			stopKillBossLoop()
+			return
+		end
+		local targetPart = getActiveBossTarget(false)
+		if targetPart then
+			teleportToTarget(targetPart)
+		elseif Config.DebugRemotes and (os.clock() - lastTpDebug > 3) then
+			lastTpDebug = os.clock()
+			getActiveBossTarget(true)
+		end
+	end
 
-        local dist = tonumber(Config.Distancia) or 2
-        local offset = Vector3.new(0, dist, 0)
-        if Config.Posicao == "Baixo" then
-            offset = Vector3.new(0, -dist, 0)
-        elseif Config.Posicao == "Atrás" then
-            offset = Vector3.new(0, 0, -dist)
-        end
+	if Config.TPMode == "Render" then
+		tpConn = RunService.RenderStepped:Connect(onTick)
+	else
+		tpConn = RunService.Heartbeat:Connect(onTick)
+	end
 
-        myRoot.CFrame = targetPart.CFrame * CFrame.new(offset)
-    end)
+	task.spawn(function()
+		while loopActive and myToken == loopToken and hasAnyBossEnabled() do
+			if Config.AutoScan and (os.clock() - lastRemoteRefresh > 15) then
+				lastRemoteRefresh = os.clock()
+				RefreshRemotes()
+			end
 
-    task.spawn(function()
-        while killBossRunning and hasAnyBossEnabled() do
-            if os.clock() - lastRemoteRefresh > 15 then
-                lastRemoteRefresh = os.clock()
-                RefreshRemotes()
-            end
-
-            local targetPart = getActiveBossTarget()
-            if targetPart then
-                local multiplier = math.clamp(math.floor(tonumber(Config.Multiplicador) or 1), 1, 25)
-                for _ = 1, multiplier do
-                    if not killBossRunning or not hasAnyBossEnabled() then break end
-                    if Config.ModoTiro then
-                        LaserAttack()
-                        GunArm()
-                        ArmFire(targetPart)
-                        Armature()
-                    else
-                        SonicAttack(targetPart)
-                    end
-                    task.wait(0.03)
-                end
-            else
-                task.wait(0.4)
-            end
-            task.wait(0.05)
-        end
-        stopKillBossLoop()
-    end)
+			local targetPart = getActiveBossTarget(false)
+			if targetPart then
+				local mult = math.clamp(math.floor(tonumber(Config.Multiplicador) or 1), 1, 25)
+				for _ = 1, mult do
+					if not loopActive or myToken ~= loopToken or not hasAnyBossEnabled() then break end
+					if Config.ModoTiro then
+						LaserAttack()
+						GunArm()
+						ArmFire(targetPart)
+						Armature()
+					else
+						SonicAttack(targetPart)
+					end
+					task.wait(0.03)
+				end
+			else
+				task.wait(0.35)
+			end
+			task.wait(0.05)
+		end
+		if myToken == loopToken then
+			stopKillBossLoop()
+		end
+	end)
 end
 
+LocalPlayer.CharacterAdded:Connect(function()
+	task.wait(0.5)
+	if hasAnyBossEnabled() then
+		startKillBossLoop()
+	end
+end)
+
 if hasAnyBossEnabled() then
-    task.spawn(startKillBossLoop)
+	task.spawn(startKillBossLoop)
 end
 
 -- =============================================
@@ -288,157 +358,183 @@ local tempoInicio = os.time()
 local oldWindow = nil
 
 local function CriarMenu()
-    if oldWindow then
-        pcall(function() oldWindow:Destroy() end)
-        oldWindow = nil
-    end
+	if oldWindow then
+		pcall(function() oldWindow:Destroy() end)
+		oldWindow = nil
+	end
 
-    local WindUI
-    local urls = {
-        "https://raw.githubusercontent.com/ukinabr/WindUI/refs/heads/main/dist/main.lua",
-        "https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
-    }
-    for _, url in ipairs(urls) do
-        local ok, res = pcall(function() return loadstring(game:HttpGet(url))() end)
-        if ok and res then
-            WindUI = res
-            break
-        end
-    end
+	local WindUI
+	local urls = {
+		"https://raw.githubusercontent.com/ukinabr/WindUI/refs/heads/main/dist/main.lua",
+		"https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+	}
+	for _, url in ipairs(urls) do
+		local ok, res = pcall(function() return loadstring(game:HttpGet(url))() end)
+		if ok and res then
+			WindUI = res
+			break
+		end
+	end
 
-    if not WindUI then
-        StarterGui:SetCore("SendNotification", {
-            Title = "Erro",
-            Text = "Não foi possível carregar a WindUI.",
-            Duration = 5
-        })
-        return
-    end
+	if not WindUI then
+		StarterGui:SetCore("SendNotification", {
+			Title = "Erro",
+			Text = "Não foi possível carregar a WindUI.",
+			Duration = 5
+		})
+		return
+	end
 
-    local Window = WindUI:CreateWindow({
-        Title = "Kill Boss - Dimensão 23",
-        Icon = "rbxassetid://135710581431595",
-        Author = "Project Sor",
-        Folder = "Kill Boss Dimensão 23",
-        Size = UDim2.fromOffset(460, 320),
-        Transparent = false,
-        Theme = "Dark",
-        Resizable = true,
-        SideBarWidth = 200,
-        BackgroundImageTransparency = 0.42,
-        HideSearchBar = true,
-        ScrollBarEnabled = false,
-    })
-    oldWindow = Window
+	local Window = WindUI:CreateWindow({
+		Title = "Kill Boss - Dimensão 23",
+		Icon = "rbxassetid://135710581431595",
+		Author = "Project Sor",
+		Folder = "Kill Boss Dimensão 23",
+		Size = UDim2.fromOffset(460, 340),
+		Transparent = false,
+		Theme = "Dark",
+		Resizable = true,
+		SideBarWidth = 200,
+		BackgroundImageTransparency = 0.42,
+		HideSearchBar = true,
+		ScrollBarEnabled = false,
+	})
+	oldWindow = Window
 
-    local TabKill = Window:Tab({ Title = "Kill Boss", Icon = "rbxassetid://135710581431595" })
-    TabKill:Section({ Title = "Configuração do Boss" })
+	local TabKill = Window:Tab({ Title = "Kill Boss", Icon = "rbxassetid://135710581431595" })
+	TabKill:Section({ Title = "Configuração do Boss" })
 
-    TabKill:Slider({
-        Title = "Distância",
-        Desc = "Distância em relação ao boss (Studs)",
-        Step = 1,
-        Value = { Min = 1, Max = 100, Default = Config.Distancia },
-        Callback = function(value)
-            Config.Distancia = math.floor(value)
-            SaveConfig()
-        end
-    })
+	TabKill:Slider({
+		Title = "Distância",
+		Desc = "Distância em relação ao boss (Studs)",
+		Step = 1,
+		Value = { Min = 1, Max = 100, Default = Config.Distancia },
+		Callback = function(value)
+			Config.Distancia = math.floor(value)
+			SaveConfig()
+		end
+	})
 
-    TabKill:Input({
-        Title = "Multiplicador do Tiro",
-        Desc = "Número de tiros por ciclo (1 a 25)",
-        Value = tostring(Config.Multiplicador),
-        Placeholder = "Digite um número...",
-        Callback = function(text)
-            local numero = tonumber(text)
-            if numero and numero > 0 then
-                Config.Multiplicador = math.clamp(math.floor(numero), 1, 25)
-                SaveConfig()
-            end
-        end
-    })
+	TabKill:Input({
+		Title = "Multiplicador do Tiro",
+		Desc = "Número de tiros por ciclo (1 a 25)",
+		Value = tostring(Config.Multiplicador),
+		Placeholder = "Digite um número...",
+		Callback = function(text)
+			local numero = tonumber(text)
+			if numero and numero > 0 then
+				Config.Multiplicador = math.clamp(math.floor(numero), 1, 25)
+				SaveConfig()
+			end
+		end
+	})
 
-    TabKill:Toggle({
-        Title = "Modo de Tiro",
-        Desc = "Ativado = Laser/Armas | Desativado = Sonic",
-        Value = Config.ModoTiro,
-        Callback = function(value)
-            Config.ModoTiro = value
-            SaveConfig()
-        end
-    })
+	TabKill:Toggle({
+		Title = "Modo de Tiro",
+		Desc = "Ativado = Laser/Armas | Desativado = Sonic",
+		Value = Config.ModoTiro,
+		Callback = function(value)
+			Config.ModoTiro = value
+			SaveConfig()
+		end
+	})
 
-    TabKill:Dropdown({
-        Title = "Posição",
-        Desc = "Localização do teleporte em relação ao boss",
-        Values = { "Cima", "Baixo", "Atrás" },
-        Value = Config.Posicao,
-        Callback = function(value)
-            Config.Posicao = value
-            SaveConfig()
-        end
-    })
+	TabKill:Dropdown({
+		Title = "Posição",
+		Desc = "Localização do teleporte em relação ao boss",
+		Values = { "Cima", "Baixo", "Atrás" },
+		Value = Config.Posicao,
+		Callback = function(value)
+			Config.Posicao = value
+			SaveConfig()
+		end
+	})
 
-    TabKill:Section({ Title = "Boss" })
-    local function syncLoop()
-        if hasAnyBossEnabled() then
-            task.spawn(startKillBossLoop)
-        else
-            stopKillBossLoop()
-        end
-    end
+	TabKill:Dropdown({
+		Title = "Modo de TP",
+		Desc = "Pivot (padrão), CFrame ou Render (mais agressivo)",
+		Values = { "Pivot", "CFrame", "Render" },
+		Value = Config.TPMode,
+		Callback = function(value)
+			Config.TPMode = value
+			SaveConfig()
+			if hasAnyBossEnabled() then
+				startKillBossLoop()
+			end
+		end
+	})
 
-    for _, entry in ipairs(BossMap) do
-        TabKill:Toggle({
-            Title = entry.name,
-            Value = Config[entry.key],
-            Callback = function(value)
-                Config[entry.key] = value
-                SaveConfig()
-                syncLoop()
-            end
-        })
-    end
+	TabKill:Section({ Title = "Boss" })
+	for _, entry in ipairs(BossMap) do
+		TabKill:Toggle({
+			Title = entry.name,
+			Value = Config[entry.key],
+			Callback = function(value)
+				Config[entry.key] = value
+				SaveConfig()
+				if hasAnyBossEnabled() then
+					startKillBossLoop()
+				else
+					stopKillBossLoop()
+				end
+			end
+		})
+	end
 
-    local TabConfig = Window:Tab({ Title = "Config", Icon = "rbxassetid://135710581431595" })
-    TabConfig:Section({ Title = "Diagnóstico e Sessão" })
+	local TabConfig = Window:Tab({ Title = "Config", Icon = "rbxassetid://135710581431595" })
+	TabConfig:Section({ Title = "Diagnóstico e Sessão" })
 
-    TabConfig:Toggle({
-        Title = "Debug de Remotes",
-        Desc = "Mostra no console caminhos e falhas dos remotes",
-        Value = Config.DebugRemotes,
-        Callback = function(value)
-            Config.DebugRemotes = value
-            SaveConfig()
-            RefreshRemotes()
-        end
-    })
+	TabConfig:Toggle({
+		Title = "Auto-Scan de Remotes",
+		Desc = "Reescaneia remotes periodicamente após updates",
+		Value = Config.AutoScan,
+		Callback = function(value)
+			Config.AutoScan = value
+			SaveConfig()
+		end
+	})
 
-    TabConfig:Button({
-        Title = "Reescanear Remotes",
-        Desc = "Atualiza referências após troca de forma/update",
-        Callback = function()
-            RefreshRemotes()
-        end
-    })
+	TabConfig:Toggle({
+		Title = "Debug de Remotes / TP",
+		Desc = "Mostra caminhos e falhas no console",
+		Value = Config.DebugRemotes,
+		Callback = function(value)
+			Config.DebugRemotes = value
+			SaveConfig()
+			RefreshRemotes()
+		end
+	})
 
-    local painel = TabConfig:Paragraph({
-        Title = "Tempo que Player entrou no serve",
-        Desc = "00:00:00"
-    })
+	TabConfig:Button({
+		Title = "Reescanear Remotes Agora",
+		Desc = "Atualiza referências dos remotes",
+		Callback = function()
+			RefreshRemotes()
+		end
+	})
 
-    task.spawn(function()
-        while true do
-            task.wait(1)
-            local diff = os.time() - tempoInicio
-            painel:SetDesc(string.format("%02d:%02d:%02d",
-                math.floor(diff / 3600),
-                math.floor((diff % 3600) / 60),
-                diff % 60
-            ))
-        end
-    end)
+	local painel = TabConfig:Paragraph({
+		Title = "Tempo que Player entrou no serve",
+		Desc = "00:00:00"
+	})
+
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			local diff = os.time() - tempoInicio
+			painel:SetDesc(string.format("%02d:%02d:%02d",
+				math.floor(diff / 3600),
+				math.floor((diff % 3600) / 60),
+				diff % 60
+			))
+		end
+	end)
 end
 
 pcall(CriarMenu)
+
+StarterGui:SetCore("SendNotification", {
+	Title = "Kill Boss - Dimensão 23",
+	Text = "Script completo carregado!",
+	Duration = 3
+})
